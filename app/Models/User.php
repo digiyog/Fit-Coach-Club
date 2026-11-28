@@ -67,6 +67,8 @@ class User extends Authenticatable
         'device_model',
         'app_version',
         'status',
+        'rating',
+        'rating_date',
         'created_by',
         'remember_token',
         'created_at',
@@ -402,6 +404,21 @@ class User extends Authenticatable
     public function franchise_memberships()
     {
         return $this->hasMany('App\Models\FranchiseMembershipPlan', 'franchise_id', 'id');
+    }
+
+    public function ratings()
+    {
+        return $this->hasMany(\App\Models\Rating::class, 'user_id');
+    }
+
+    public function weeklyCheckins()
+    {
+        return $this->hasMany(\App\Models\WeeklyCheckin::class, 'user_id');
+    }
+
+    public function coachNotes()
+    {
+        return $this->hasMany(\App\Models\CoachNote::class, 'user_id');
     }
 
     /**

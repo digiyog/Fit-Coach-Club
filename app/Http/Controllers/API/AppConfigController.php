@@ -4,6 +4,7 @@ namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppConfig;
+use App\Models\Rating;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
@@ -98,8 +99,34 @@ class AppConfigController extends Controller
                 : $config->splash_video_end_date->format('Y-m-d');
         }
 
-        // 7. Rating Required setting (default: 1)
+        // 7. Rating Required setting:
+        // If a user is authenticated via Bearer token:
+        // rating_required = 1 if user has already given rating (rating done/given)
+        // rating_required = 0 if user has NOT given rating
+        // If unauthenticated (app start / token missing / Bearer null):
+        // Fall back to the admin global configuration setting
         $ratingRequired = isset($config->rating_required) ? ((int)$config->rating_required ? 1 : 0) : 1;
+
+        try {
+            $user = auth('sanctum')->user() ?? $request->user('sanctum');
+            if ($user) {
+                // If user's rating is NULL or empty, rating_required = 0
+                // If user's rating is set (not null), rating_required = 1
+                $ratingValue = $user->rating;
+                if ($ratingValue === null || $ratingValue === '' || $ratingValue == 0) {
+                    $hasGivenRating = Rating::where('user_id', $user->id)
+                        ->whereNotNull('rating')
+                        ->where('rating', '>', 0)
+                        ->exists();
+                } else {
+                    $hasGivenRating = true;
+                }
+
+                $ratingRequired = $hasGivenRating ? 1 : 0;
+            }
+        } catch (\Throwable $e) {
+            // Silently fall back to global config if auth resolution fails
+        }
 
         return response()->json([
             '_status'  => true,

@@ -537,7 +537,15 @@ function userInfo($user_id){
 
     $request['user_id'] = $user_id;
 
-    $userProfile = User::where('id',$request['user_id'])->select('id', 'user_type', 'name', 'fcm_token', 'email', 'mobile_number', 'profile_image', 'coach_name', 'days', 'due_amount', 'current_weight', 'weight_goal', 'created_at')->first();
+    $columns = ['id', 'user_type', 'name', 'fcm_token', 'email', 'mobile_number', 'profile_image', 'coach_name', 'days', 'due_amount', 'current_weight', 'weight_goal', 'created_at'];
+    if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'rating')) {
+        $columns[] = 'rating';
+    }
+    if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'rating_date')) {
+        $columns[] = 'rating_date';
+    }
+
+    $userProfile = User::where('id',$request['user_id'])->select($columns)->first();
 
     return $userProfile;
 }

@@ -24,6 +24,8 @@ class RatingApiTest extends TestCase
                 $table->string('role_type')->default('user');
                 $table->unsignedInteger('created_by')->nullable();
                 $table->tinyInteger('status')->default(1);
+                $table->decimal('rating', 3, 1)->nullable();
+                $table->dateTime('rating_date')->nullable();
                 $table->timestamps();
             });
         }
@@ -147,6 +149,12 @@ class RatingApiTest extends TestCase
             'rating'  => '4.0',
             'message' => 'Great experience!',
         ]);
+
+        $this->assertDatabaseHas('users', [
+            'id'     => $user->id,
+            'rating' => '4.0',
+        ]);
+        $this->assertNotNull($user->fresh()->rating_date);
     }
 
     /**
@@ -194,6 +202,11 @@ class RatingApiTest extends TestCase
             'user_id' => $user->id,
             'rating'  => '5.0',
             'message' => 'Even better now!',
+        ]);
+
+        $this->assertDatabaseHas('users', [
+            'id'     => $user->id,
+            'rating' => '5.0',
         ]);
     }
 }

@@ -37,6 +37,47 @@ class AppConfigTest extends TestCase
             });
         }
 
+        if (!Schema::hasTable('users')) {
+            Schema::create('users', function (Blueprint $table) {
+                $table->increments('id');
+                $table->string('name')->nullable();
+                $table->string('email')->unique();
+                $table->timestamp('email_verified_at')->nullable();
+                $table->string('password')->nullable();
+                $table->string('role_type')->default('user');
+                $table->unsignedInteger('created_by')->nullable();
+                $table->tinyInteger('status')->default(1);
+                $table->decimal('rating', 3, 1)->nullable();
+                $table->dateTime('rating_date')->nullable();
+                $table->rememberToken();
+                $table->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('personal_access_tokens')) {
+            Schema::create('personal_access_tokens', function (Blueprint $table) {
+                $table->bigIncrements('id');
+                $table->morphs('tokenable');
+                $table->string('name');
+                $table->string('token', 64)->unique();
+                $table->text('abilities')->nullable();
+                $table->timestamp('last_used_at')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('ratings')) {
+            Schema::create('ratings', function (Blueprint $table) {
+                $table->increments('id');
+                $table->unsignedInteger('user_id')->nullable();
+                $table->unsignedInteger('rating_user_id')->nullable();
+                $table->decimal('rating', 3, 1)->default(1.0)->nullable();
+                $table->text('feedback')->nullable();
+                $table->tinyInteger('status')->default(1);
+                $table->timestamps();
+            });
+        }
+
         AppConfig::truncate();
     }
 
@@ -356,6 +397,66 @@ class AppConfigTest extends TestCase
                 '_message' => 'ok',
                 'data'     => [
                     'rating_required' => 0,
+                ],
+            ]);
+    }
+
+    /**
+     * 12. Test authenticated user without rating gets rating_required = 0
+     */
+    public function test_authenticated_user_without_rating_gets_rating_required_zero()
+    {
+        AppConfig::create([
+            'android_latest_version' => '1.0.19',
+            'rating_required'        => 1,
+        ]);
+
+        $user = User::factory()->create([
+            'rating'      => null,
+            'rating_date' => null,
+        ]);
+
+        $response = $this->actingAs($user, 'sanctum')->postJson('/api/app-config', [
+            'platform' => 'android',
+            'version'  => '1.0.19',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                '_status'  => true,
+                '_message' => 'ok',
+                'data'     => [
+                    'rating_required' => 0,
+                ],
+            ]);
+    }
+
+    /**
+     * 13. Test authenticated user with rating gets rating_required = 1
+     */
+    public function test_authenticated_user_with_rating_gets_rating_required_one()
+    {
+        AppConfig::create([
+            'android_latest_version' => '1.0.19',
+            'rating_required'        => 1,
+        ]);
+
+        $user = User::factory()->create([
+            'rating'      => '5',
+            'rating_date' => now()->toDateString(),
+        ]);
+
+        $response = $this->actingAs($user, 'sanctum')->postJson('/api/app-config', [
+            'platform' => 'android',
+            'version'  => '1.0.19',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                '_status'  => true,
+                '_message' => 'ok',
+                'data'     => [
+                    'rating_required' => 1,
                 ],
             ]);
     }

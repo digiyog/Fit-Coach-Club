@@ -73,6 +73,28 @@ class RatingController extends Controller
                 ]);
             }
 
+            // 4. Store rating and the date/time on which it was added in the user record
+            try {
+                $now = \Carbon\Carbon::now();
+                $userUpdate = [];
+                if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'rating')) {
+                    $userUpdate['rating'] = $formattedRating;
+                }
+                if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'rating_date')) {
+                    $userUpdate['rating_date'] = $now;
+                }
+
+                if (!empty($userUpdate)) {
+                    $user->update($userUpdate);
+                } else {
+                    $user->rating = $formattedRating;
+                    $user->rating_date = $now;
+                    $user->save();
+                }
+            } catch (\Throwable $userEx) {
+                Log::warning('Could not store rating on user record: ' . $userEx->getMessage());
+            }
+
             return response()->json([
                 '_status'  => true,
                 '_message' => 'Rating submitted successfully',
