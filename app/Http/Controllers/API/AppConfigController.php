@@ -108,24 +108,35 @@ class AppConfigController extends Controller
         $ratingRequired = isset($config->rating_required) ? ((int)$config->rating_required ? 1 : 0) : 1;
 
         try {
-            $user = auth('sanctum')->user() ?? $request->user('sanctum');
-            if ($user) {
-                // If user's rating is NULL or empty, rating_required = 0
-                // If user's rating is set (not null), rating_required = 1
-                $ratingValue = $user->rating;
-                if ($ratingValue === null || $ratingValue === '' || $ratingValue == 0) {
-                    $hasGivenRating = Rating::where('user_id', $user->id)
-                        ->whereNotNull('rating')
-                        ->where('rating', '>', 0)
-                        ->exists();
-                } else {
-                    $hasGivenRating = true;
-                }
+            // 1. Check if user is authenticated via Sanctum guard
+            $user = auth('sanctum')->user() ?? $request->user('sanctum') ?? auth()->user();
 
-                $ratingRequired = $hasGivenRating ? 1 : 0;
+            // 2. If not detected by guard, resolve directly from Authorization Bearer token header
+            if (!$user) {
+                $authHeader = $request->header('Authorization') ?? $request->server('HTTP_AUTHORIZATION');
+                if ($authHeader && preg_match('/Bearer\s+(\S+)/i', $authHeader, $matches)) {
+                    $bearer = trim($matches[1]);
+                    if ($bearer !== '' && strtolower($bearer) !== 'null' && strtolower($bearer) !== 'undefined') {
+                        $plainToken = strpos($bearer, '|') !== false ? explode('|', $bearer, 2)[1] : $bearer;
+                        $tokenHash  = hash('sha256', $plainToken);
+
+                        $pat = \Laravel\Sanctum\PersonalAccessToken::where('token', $tokenHash)->first();
+                        if ($pat && $pat->tokenable) {
+                            $user = $pat->tokenable;
+                        }
+                    }
+                }
+            }
+
+            if ($user) {
+                // Check ONLY users table:
+                // If user's rating is NULL, empty, or 0 in users table -> rating_required = 0
+                // If user's rating is set (not null) in users table -> rating_required = 1
+                $ratingValue = $user->rating;
+                $ratingRequired = ($ratingValue !== null && $ratingValue !== '' && $ratingValue > 0) ? 1 : 0;
             }
         } catch (\Throwable $e) {
-            // Silently fall back to global config if auth resolution fails
+            \Illuminate\Support\Facades\Log::error('AppConfig user resolution error: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
         }
 
         return response()->json([
