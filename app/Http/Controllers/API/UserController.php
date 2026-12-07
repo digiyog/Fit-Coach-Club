@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Auth;
 use App\Models\User;
 use App\Models\Attendance;
 use App\Models\ActivityLog;
+use App\Models\BodyCheckup;
 use App\Models\Notification;
 use Kreait\Laravel\Firebase\Facades\Firebase;
 use \Kreait\Firebase\Messaging;
@@ -55,19 +56,21 @@ class UserController extends Controller
 
             $franchiseInfo = User::where('id', $user->created_by)->first();
 
-            $today  = Carbon::today();
-            $exists = Attendance::where('user_id', $user['id'])->where('type',2)->whereDate('date', $today)->first();
+            $today  = Carbon::today()->toDateString();
+            $todayAttendances = Attendance::where('user_id', $user['id'])
+                ->where('type', 2)
+                ->whereDate('date', $today)
+                ->whereNull('deleted_at')
+                ->get();
 
-            if($exists){
-                if(!empty($exists->weight)){
+            foreach ($todayAttendances as $att) {
+                if (!empty($att->weight) && (float)$att->weight > 0) {
                     $weight = 1;
                 }
-
-                if(!empty($exists->weight_image)){
+                if (!empty($att->weight_image)) {
                     $weight_image = 1;
                 }
-
-                if(!empty($exists->weight_goal)){
+                if (!empty($att->weight_goal)) {
                     $weight_goal = 1;
                 }
             }
@@ -724,6 +727,164 @@ class UserController extends Controller
                     \Log::error('Firebase message Error: ' . $e->getMessage());
                 }
             }
+        }
+    }
+
+    /**
+     * Store or Fetch User Body Checkups.
+     * POST /api/users/checkups
+     *
+     * @param Request $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function checkups(Request $request)
+    {
+        $user = Auth::user();
+        if (!$user) {
+            return response()->json([
+                '_status'  => false,
+                '_message' => 'Unauthenticated user.',
+            ], 401);
+        }
+
+        // Normalize optional camelCase aliases to snake_case
+        $aliases = [
+            'bodyFat'            => 'body_fat',
+            'visceralFat'        => 'visceral_fat',
+            'bodyAge'            => 'body_age',
+            'muscleMass'         => 'muscle_mass',
+            'resting_metabolism' => 'rm',
+            'RM'                 => 'rm',
+        ];
+        foreach ($aliases as $alias => $canonical) {
+            if ($request->has($alias) && !$request->has($canonical)) {
+                $request->merge([$canonical => $request->input($alias)]);
+            }
+        }
+
+        $measurementFields = [
+            'weight',
+            'body_fat',
+            'visceral_fat',
+            'body_age',
+            'muscle_mass',
+            'rm',
+            'bmi',
+            'hip',
+            'waist',
+        ];
+
+        $hasMeasurementInput = false;
+        foreach ($measurementFields as $field) {
+            if ($request->exists($field) && $request->input($field) !== null && $request->input($field) !== '') {
+                $hasMeasurementInput = true;
+                break;
+            }
+        }
+
+        // Validate input
+        $rules = [
+            'id'           => 'nullable|integer',
+            'date'         => 'nullable|date',
+            'weight'       => 'nullable|numeric|min:0|max:500',
+            'body_fat'     => 'nullable|numeric|min:0|max:100',
+            'visceral_fat' => 'nullable|numeric|min:0|max:100',
+            'body_age'     => 'nullable|integer|min:1|max:150',
+            'muscle_mass'  => 'nullable|numeric|min:0|max:200',
+            'rm'           => 'nullable|numeric|min:0|max:10000',
+            'bmi'          => 'nullable|numeric|min:0|max:100',
+            'hip'          => 'nullable|numeric|min:0|max:300',
+            'waist'        => 'nullable|numeric|min:0|max:300',
+        ];
+
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), $rules);
+        if ($validator->fails()) {
+            return response()->json([
+                '_status'  => false,
+                '_message' => $validator->errors()->first(),
+                'errors'   => $validator->errors(),
+            ], 422);
+        }
+
+        try {
+            if ($hasMeasurementInput || $request->filled('id')) {
+                $date = $request->filled('date')
+                    ? Carbon::parse($request->input('date'))->format('Y-m-d')
+                    : Carbon::today()->format('Y-m-d');
+
+                $payload = [
+                    'user_id'    => $user->id,
+                    'created_by' => $user->id,
+                    'date'       => $date,
+                ];
+
+                foreach ($measurementFields as $field) {
+                    if ($request->has($field)) {
+                        $val = $request->input($field);
+                        $payload[$field] = ($val === '' || $val === null) ? null : $val;
+                    }
+                }
+
+                $checkup = DB::transaction(function () use ($request, $user, $payload) {
+                    if ($request->filled('id')) {
+                        $existing = BodyCheckup::where('id', $request->input('id'))
+                            ->where('user_id', $user->id)
+                            ->first();
+                        if ($existing) {
+                            $existing->update($payload);
+                            return $existing->fresh();
+                        }
+                    }
+
+                    return BodyCheckup::create($payload);
+                });
+
+                $history = BodyCheckup::where('user_id', $user->id)
+                    ->orderBy('date', 'DESC')
+                    ->orderBy('id', 'DESC')
+                    ->get()
+                    ->map(function ($item) {
+                        return $item->toApiArray();
+                    })
+                    ->values();
+
+                return response()->json([
+                    '_status'  => true,
+                    '_message' => 'Body checkup saved successfully.',
+                    '_data'    => $checkup->toApiArray(),
+                    'history'  => $history,
+                ], 200);
+            }
+
+            // Fetch mode (no measurement fields provided)
+            $query = BodyCheckup::where('user_id', $user->id);
+            if ($request->filled('date')) {
+                $query->whereDate('date', Carbon::parse($request->input('date'))->format('Y-m-d'));
+            }
+
+            $records = $query->orderBy('date', 'DESC')
+                ->orderBy('id', 'DESC')
+                ->get()
+                ->map(function ($item) {
+                    return $item->toApiArray();
+                })
+                ->values();
+
+            return response()->json([
+                '_status'  => true,
+                '_message' => $records->isNotEmpty() ? 'Body checkups fetched successfully.' : 'No body checkup records found.',
+                '_data'    => $records,
+            ], 200);
+        } catch (\Throwable $e) {
+            \Log::error('Body Checkups API Error: ' . $e->getMessage(), [
+                'user_id' => $user->id ?? null,
+                'trace'   => $e->getTraceAsString(),
+            ]);
+
+            return response()->json([
+                '_status'  => false,
+                '_message' => 'Unable to process body checkups. Please try again.',
+            ], 500);
         }
     }
 }

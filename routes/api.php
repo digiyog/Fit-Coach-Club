@@ -38,6 +38,7 @@ Route::prefix('users')->group(function () {
     // User Profile
     Route::post('view-profile', [UserController::class, 'viewProfile']);
     Route::post('update-profile', [UserController::class, 'updateProfile']);
+    Route::post('checkups', [UserController::class, 'checkups']);
     //---------------
 
     // User Change Password

@@ -308,45 +308,155 @@ class AttendenceController extends Controller
     public function updateWeight(Request $request)
     {
         $user = Auth::user();
-
-        // Update Weight
-        try {
-            $updateWeight = Attendance::updateOrCreate([
-                'id'  => $request->attendence_id,
-            ], [
-                'weight' => $request['weight'],
-            ]);
-
-            if ($request->file('weight_image')) {
-                $file = $this->uploadImage($request->file('weight_image'), config('constants.weights.image_path'));
-                $weightImage = $file['_data'];
-
-                $updateWeight = Attendance::updateOrCreate([
-                    'id'  => $request->attendence_id,
-                ], [
-                    'weight_image' => $weightImage,
-                ]);
-            }
-        } catch (\Exception $e) {
-            \Log::error('Attendence updateWeight Error: ' . $e->getMessage());
-            $updateWeight = null;
+        if (!$user) {
+            return response()->json([
+                '_status'  => false,
+                '_message' => 'Unauthenticated user.',
+            ], 401);
         }
-        //-----------------------
 
-        // Set response
-        if (!empty($updateWeight)) {
-            $response = [
-                '_status'  => true,
-                '_message' => 'Your weight has been updated successfully.',
-            ];
-        } else {
-            $response = [
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
+            'weight'       => 'required|numeric|min:1|max:500',
+            'weight_image' => 'nullable|file|mimes:jpeg,png,jpg,webp|max:10240',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                '_status'  => false,
+                '_message' => $validator->errors()->first(),
+                'errors'   => $validator->errors(),
+            ], 422);
+        }
+
+        $today = Carbon::today()->toDateString();
+
+        try {
+            $result = DB::transaction(function () use ($request, $user, $today) {
+                // Lock user row to prevent simultaneous duplicate uploads
+                $lockedUser = User::where('id', $user->id)->lockForUpdate()->first();
+
+                // Locate today's attendance record (or specified attendence_id owned by user)
+                $attendance = null;
+                if ($request->filled('attendence_id')) {
+                    $attendance = Attendance::where('id', $request->attendence_id)
+                        ->where('user_id', $user->id)
+                        ->whereNull('deleted_at')
+                        ->lockForUpdate()
+                        ->first();
+                }
+
+                if (!$attendance) {
+                    $attendance = Attendance::where('user_id', $user->id)
+                        ->where('type', 2)
+                        ->whereDate('date', $today)
+                        ->whereNull('deleted_at')
+                        ->lockForUpdate()
+                        ->first();
+                }
+
+                $targetDate = ($attendance && !empty($attendance->date))
+                    ? Carbon::parse($attendance->date)->toDateString()
+                    : $today;
+
+                // Duplicate upload check for the current date
+                $alreadyUploadedToday = Attendance::where('user_id', $user->id)
+                    ->where('type', 2)
+                    ->whereDate('date', $targetDate)
+                    ->whereNull('deleted_at')
+                    ->whereNotNull('weight')
+                    ->where('weight', '!=', '')
+                    ->where('weight', '>', 0)
+                    ->exists();
+
+                if ($alreadyUploadedToday) {
+                    return [
+                        'duplicate' => true,
+                    ];
+                }
+
+                $weightImage = $attendance ? $attendance->weight_image : null;
+                if ($request->hasFile('weight_image')) {
+                    $file = $this->uploadImage($request->file('weight_image'), config('constants.weights.image_path'));
+                    if (is_array($file) && !empty($file['_data'])) {
+                        $weightImage = $file['_data'];
+                    }
+                }
+
+                if ($attendance) {
+                    $attendance->weight = $request->input('weight');
+                    if (!empty($weightImage)) {
+                        $attendance->weight_image = $weightImage;
+                    }
+                    if (empty($attendance->date)) {
+                        $attendance->date = $today;
+                    }
+                    $attendance->type = 2;
+                    $attendance->save();
+                } else {
+                    $attendance = Attendance::create([
+                        'franchise_id' => $lockedUser->created_by ?? 0,
+                        'user_id'      => $user->id,
+                        'date'         => $today,
+                        'type'         => 2,
+                        'weight'       => $request->input('weight'),
+                        'weight_image' => $weightImage,
+                    ]);
+                }
+
+                if ($lockedUser) {
+                    $lockedUser->current_weight = $request->input('weight');
+                    $lockedUser->save();
+                }
+
+                return [
+                    'duplicate'  => false,
+                    'attendance' => $attendance->fresh(),
+                ];
+            });
+
+            if (!empty($result['duplicate'])) {
+                return response()->json([
+                    '_status'  => false,
+                    '_message' => "Today's weight has already been uploaded.",
+                ], 200);
+            }
+
+            $attendance = $result['attendance'];
+
+            // Fetch updated weight graph data for current month immediately
+            $monthStart = Carbon::now()->startOfMonth()->toDateString();
+            $graphData = Attendance::where('user_id', $user->id)
+                ->where('type', 2)
+                ->whereNotNull('weight')
+                ->where('weight', '!=', '')
+                ->where('weight', '>', 0)
+                ->whereNull('deleted_at')
+                ->whereBetween('date', [$monthStart, $today])
+                ->orderBy('date', 'ASC')
+                ->select('date', 'weight')
+                ->get();
+
+            return response()->json([
+                '_status'        => true,
+                '_message'       => 'Your weight has been updated successfully.',
+                'weight'         => 1,
+                'weight_image'   => !empty($attendance->weight_image) ? 1 : 0,
+                'current_weight' => (string)$attendance->weight,
+                '_data'          => [
+                    'attendance_id' => $attendance->id,
+                    'date'          => $attendance->date,
+                    'weight'        => $attendance->weight,
+                    'weight_image'  => $attendance->weight_image,
+                    'graph_data'    => $graphData,
+                ],
+            ], 200);
+        } catch (\Throwable $e) {
+            \Log::error('Attendence updateWeight Error: ' . $e->getMessage());
+            return response()->json([
                 '_status'  => false,
                 '_message' => 'We were unable to update your weight. Please try again.',
-            ];
+            ], 200);
         }
-
-        return response()->json($response, 200);
     }
 
     /**
@@ -395,39 +505,121 @@ class AttendenceController extends Controller
     public function updateWeightImage(Request $request)
     {
         $user = Auth::user();
-
-        // Update Weight Image
-        try {
-            if ($request->file('weight_image')) {
-                $file = $this->uploadImage($request->file('weight_image'), config('constants.weights.image_path'));
-                $weightImage = $file['_data'];
-
-                $updateWeightImage = Attendance::updateOrCreate([
-                    'id'  => $request->attendence_id,
-                ], [
-                    'weight_image' => $weightImage,
-                ]);
-            }
-        } catch (\Exception $e) {
-            \Log::error('Attendence updateWeightImage Error: ' . $e->getMessage());
-            $updateWeightImage = null;
+        if (!$user) {
+            return response()->json([
+                '_status'  => false,
+                '_message' => 'Unauthenticated user.',
+            ], 401);
         }
-        //-----------------------
 
-        // Set response
-        if (!empty($updateWeightImage)) {
-            $response = [
-                '_status'  => true,
-                '_message' => 'Your weight image has been updated successfully.',
-            ];
-        } else {
-            $response = [
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
+            'weight_image' => 'required|file|mimes:jpeg,png,jpg,webp|max:10240',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                '_status'  => false,
+                '_message' => $validator->errors()->first(),
+                'errors'   => $validator->errors(),
+            ], 422);
+        }
+
+        $today = Carbon::today()->toDateString();
+
+        try {
+            $result = DB::transaction(function () use ($request, $user, $today) {
+                User::where('id', $user->id)->lockForUpdate()->first();
+
+                $attendance = null;
+                if ($request->filled('attendence_id')) {
+                    $attendance = Attendance::where('id', $request->attendence_id)
+                        ->where('user_id', $user->id)
+                        ->whereNull('deleted_at')
+                        ->lockForUpdate()
+                        ->first();
+                }
+
+                if (!$attendance) {
+                    $attendance = Attendance::where('user_id', $user->id)
+                        ->where('type', 2)
+                        ->whereDate('date', $today)
+                        ->whereNull('deleted_at')
+                        ->lockForUpdate()
+                        ->first();
+                }
+
+                $targetDate = ($attendance && !empty($attendance->date))
+                    ? Carbon::parse($attendance->date)->toDateString()
+                    : $today;
+
+                $alreadyHasImageToday = Attendance::where('user_id', $user->id)
+                    ->where('type', 2)
+                    ->whereDate('date', $targetDate)
+                    ->whereNull('deleted_at')
+                    ->whereNotNull('weight_image')
+                    ->where('weight_image', '!=', '')
+                    ->exists();
+
+                if ($alreadyHasImageToday) {
+                    return ['duplicate' => true];
+                }
+
+                $file = $this->uploadImage($request->file('weight_image'), config('constants.weights.image_path'));
+                $weightImage = is_array($file) ? ($file['_data'] ?? null) : null;
+
+                if (empty($weightImage)) {
+                    throw new \RuntimeException('Failed to store weight image.');
+                }
+
+                if ($attendance) {
+                    $attendance->weight_image = $weightImage;
+                    if (empty($attendance->date)) {
+                        $attendance->date = $today;
+                    }
+                    $attendance->type = 2;
+                    $attendance->save();
+                } else {
+                    $attendance = Attendance::create([
+                        'franchise_id' => $user->created_by ?? 0,
+                        'user_id'      => $user->id,
+                        'date'         => $today,
+                        'type'         => 2,
+                        'weight_image' => $weightImage,
+                    ]);
+                }
+
+                return [
+                    'duplicate'  => false,
+                    'attendance' => $attendance->fresh(),
+                ];
+            });
+
+            if (!empty($result['duplicate'])) {
+                return response()->json([
+                    '_status'  => false,
+                    '_message' => "Today's weight image has already been uploaded.",
+                ], 200);
+            }
+
+            $attendance = $result['attendance'];
+
+            return response()->json([
+                '_status'      => true,
+                '_message'     => 'Your weight image has been updated successfully.',
+                'weight_image' => 1,
+                '_data'        => [
+                    'attendance_id' => $attendance->id,
+                    'date'          => $attendance->date,
+                    'weight_image'  => $attendance->weight_image,
+                ],
+            ], 200);
+        } catch (\Throwable $e) {
+            \Log::error('Attendence updateWeightImage Error: ' . $e->getMessage());
+            return response()->json([
                 '_status'  => false,
                 '_message' => 'We were unable to update your weight image. Please try again.',
-            ];
+            ], 200);
         }
-
-        return response()->json($response, 200);
     }
 
     /**
@@ -465,13 +657,20 @@ class AttendenceController extends Controller
             ->where('users.role_type', 'user')
             ->where('attendances.type', 2)
             ->where('attendances.user_id', $user->id)
-            ->whereBetween('attendances.date', [$startDate, $endDate])
+            ->whereNull('attendances.deleted_at')
+            ->whereBetween('attendances.date', [$startDate->toDateString(), $endDate->toDateString()])
             ->orderBy('attendances.date', 'ASC')
             ->get();
 
-            $presentDates = $attendances->pluck('date')->map(function ($d) {
-                return Carbon::parse($d)->format('Y-m-d');
-            })->toArray();
+            $presentDates = $attendances->pluck('date')
+                ->filter()
+                ->map(function ($d) {
+                    return Carbon::parse($d)->format('Y-m-d');
+                })
+                ->unique()
+                ->sort()
+                ->values()
+                ->toArray();
 
             $joinDate = Carbon::parse($user->created_at)->startOfDay();
             $today    = Carbon::today();
@@ -504,6 +703,7 @@ class AttendenceController extends Controller
                 '_data'    => [
                     'year'          => $year,
                     'month'         => $month,
+                    'present_count' => count($presentDates),
                     'present_dates' => $presentDates,
                     'absent_dates'  => $absentDates,
                 ]

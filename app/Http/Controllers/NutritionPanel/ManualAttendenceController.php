@@ -241,6 +241,20 @@ class ManualAttendenceController extends Controller
             for ($i = 0; $i < $daysToMark; $i++) {
                 $date = $startDate->copy()->addDays($i)->format('Y-m-d');
 
+                $existingAttendance = Attendance::where('user_id', $user->id)
+                    ->where('type', 2)
+                    ->whereDate('date', $date)
+                    ->whereNull('deleted_at')
+                    ->first();
+
+                if ($existingAttendance) {
+                    if ($weight !== null && $weight > 0) {
+                        $existingAttendance->weight = $weight;
+                        $existingAttendance->save();
+                    }
+                    continue;
+                }
+
                 $attData = [
                     'franchise_id' => $authUser ? $authUser->id : ($user->created_by ?? 0),
                     'user_id'      => $user->id,

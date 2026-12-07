@@ -689,6 +689,9 @@
                     <a class="dropdown-item py-2 px-3 rounded-2" href="{{ route('nutritionPanel.orders.index', ['id' => $userEncryptedId]) }}">
                         <i class="fa fa-shopping-cart me-2 text-muted"></i> Purchases
                     </a>
+                    <a class="dropdown-item py-2 px-3 rounded-2" href="{{ route('nutritionPanel.users.bodyCheckups', ['id' => $userEncryptedId]) }}">
+                        <i class="fa fa-heartbeat me-2 text-muted"></i> Body Checkups
+                    </a>
                 </div>
             </div>
 
@@ -726,6 +729,10 @@
             <a href="{{ route('nutritionPanel.orders.index', ['id' => $userEncryptedId]) }}" class="fcc-tab-link">
                 <i data-feather="shopping-cart"></i>
                 <span>Purchases</span>
+            </a>
+            <a href="{{ route('nutritionPanel.users.bodyCheckups', ['id' => $userEncryptedId]) }}" class="fcc-tab-link">
+                <i data-feather="heart"></i>
+                <span>Body Checkups</span>
             </a>
         </div>
 

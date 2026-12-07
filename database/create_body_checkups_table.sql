@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS `body_checkups` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `created_by` bigint unsigned DEFAULT NULL,
+  `date` date NOT NULL,
+  `weight` decimal(8,2) DEFAULT NULL,
+  `body_fat` decimal(8,2) DEFAULT NULL,
+  `visceral_fat` decimal(8,2) DEFAULT NULL,
+  `body_age` int DEFAULT NULL,
+  `muscle_mass` decimal(8,2) DEFAULT NULL,
+  `rm` decimal(8,2) DEFAULT NULL,
+  `bmi` decimal(8,2) DEFAULT NULL,
+  `hip` decimal(8,2) DEFAULT NULL,
+  `waist` decimal(8,2) DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `body_checkups_user_id_index` (`user_id`),
+  KEY `body_checkups_date_index` (`date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

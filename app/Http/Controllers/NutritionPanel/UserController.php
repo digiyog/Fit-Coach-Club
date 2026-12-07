@@ -13,6 +13,7 @@ use App\Models\MealType;
 use App\Models\ProductType;
 use App\Models\AttendanceLogs;
 use App\Models\Attendance;
+use App\Models\BodyCheckup;
 use App\Models\Transaction;
 use App\Http\Traits\UploadImage;
 use Storage;
@@ -1507,9 +1508,12 @@ class UserController extends Controller
             return Carbon::parse($d)->format('Y-m-d');
         });
 
-        // 1. Total Check-ins (present)
+        // 1. Total Check-ins (present, deduplicated by date to match calendar & mobile app)
         $presentAttendances = $attendancesRaw->filter(function($a) {
             return $a->type == 2;
+        })->keyBy(function ($item) {
+            $d = !empty($item->date) ? $item->date : date('Y-m-d', strtotime($item->created_at));
+            return Carbon::parse($d)->format('Y-m-d');
         });
         $totalCheckIns = $presentAttendances->count();
 
@@ -1713,5 +1717,187 @@ class UserController extends Controller
         }
 
         return $coachesList;
+    }
+
+    /**
+     * View Body Checkups for a user.
+     */
+    public function bodyCheckups(Request $request, $id)
+    {
+        $authUser = auth()->user();
+        $user = User::where('id', dv($id))->first();
+
+        if (!$user) {
+            return redirect()->route('nutritionPanel.users.index');
+        }
+
+        if ($authUser && $authUser->role_type === 'franchise' && (int)$user->created_by !== (int)$authUser->id) {
+            return redirect()->route('nutritionPanel.users.index');
+        }
+
+        $checkups = BodyCheckup::where('user_id', $user->id)
+            ->orderBy('date', 'DESC')
+            ->orderBy('id', 'DESC')
+            ->get();
+
+        unset($this->viewData['breadcrumb']);
+        $this->viewData['user'] = $user;
+        $this->viewData['checkups'] = $checkups;
+
+        return view('nutrition-panel.users.body-checkups')->with($this->viewData);
+    }
+
+    /**
+     * Store a new Body Checkup record for a user.
+     */
+    public function storeBodyCheckup(Request $request, $id)
+    {
+        $authUser = auth()->user();
+        $user = User::where('id', dv($id))->first();
+
+        if (!$user) {
+            return redirect()->route('nutritionPanel.users.index');
+        }
+
+        if ($authUser && $authUser->role_type === 'franchise' && (int)$user->created_by !== (int)$authUser->id) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        $validated = $request->validate([
+            'date'         => 'required|date',
+            'weight'       => 'nullable|numeric|min:0|max:500',
+            'body_fat'     => 'nullable|numeric|min:0|max:100',
+            'visceral_fat' => 'nullable|numeric|min:0|max:100',
+            'body_age'     => 'nullable|integer|min:1|max:150',
+            'muscle_mass'  => 'nullable|numeric|min:0|max:200',
+            'rm'           => 'nullable|numeric|min:0|max:10000',
+            'bmi'          => 'nullable|numeric|min:0|max:100',
+            'hip'          => 'nullable|numeric|min:0|max:300',
+            'waist'        => 'nullable|numeric|min:0|max:300',
+        ]);
+
+        BodyCheckup::create([
+            'user_id'      => $user->id,
+            'created_by'   => $authUser ? $authUser->id : null,
+            'date'         => Carbon::parse($validated['date'])->format('Y-m-d'),
+            'weight'       => $validated['weight'] ?? null,
+            'body_fat'     => $validated['body_fat'] ?? null,
+            'visceral_fat' => $validated['visceral_fat'] ?? null,
+            'body_age'     => $validated['body_age'] ?? null,
+            'muscle_mass'  => $validated['muscle_mass'] ?? null,
+            'rm'           => $validated['rm'] ?? null,
+            'bmi'          => $validated['bmi'] ?? null,
+            'hip'          => $validated['hip'] ?? null,
+            'waist'        => $validated['waist'] ?? null,
+        ]);
+
+        return redirect()->back()->with([
+            'notification' => [
+                '_status'  => true,
+                '_message' => 'Body checkup record added successfully.',
+                '_type'    => 'success',
+            ],
+        ]);
+    }
+
+    /**
+     * Update an existing Body Checkup record.
+     */
+    public function updateBodyCheckup(Request $request, $id, $checkupId)
+    {
+        $authUser = auth()->user();
+        $user = User::where('id', dv($id))->first();
+
+        if (!$user) {
+            return redirect()->route('nutritionPanel.users.index');
+        }
+
+        if ($authUser && $authUser->role_type === 'franchise' && (int)$user->created_by !== (int)$authUser->id) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        $checkup = BodyCheckup::where('id', dv($checkupId))
+            ->where('user_id', $user->id)
+            ->first();
+
+        if (!$checkup) {
+            return redirect()->back()->with([
+                'notification' => [
+                    '_status'  => false,
+                    '_message' => 'Body checkup record not found.',
+                    '_type'    => 'error',
+                ],
+            ]);
+        }
+
+        $validated = $request->validate([
+            'date'         => 'required|date',
+            'weight'       => 'nullable|numeric|min:0|max:500',
+            'body_fat'     => 'nullable|numeric|min:0|max:100',
+            'visceral_fat' => 'nullable|numeric|min:0|max:100',
+            'body_age'     => 'nullable|integer|min:1|max:150',
+            'muscle_mass'  => 'nullable|numeric|min:0|max:200',
+            'rm'           => 'nullable|numeric|min:0|max:10000',
+            'bmi'          => 'nullable|numeric|min:0|max:100',
+            'hip'          => 'nullable|numeric|min:0|max:300',
+            'waist'        => 'nullable|numeric|min:0|max:300',
+        ]);
+
+        $checkup->update([
+            'date'         => Carbon::parse($validated['date'])->format('Y-m-d'),
+            'weight'       => $validated['weight'] ?? null,
+            'body_fat'     => $validated['body_fat'] ?? null,
+            'visceral_fat' => $validated['visceral_fat'] ?? null,
+            'body_age'     => $validated['body_age'] ?? null,
+            'muscle_mass'  => $validated['muscle_mass'] ?? null,
+            'rm'           => $validated['rm'] ?? null,
+            'bmi'          => $validated['bmi'] ?? null,
+            'hip'          => $validated['hip'] ?? null,
+            'waist'        => $validated['waist'] ?? null,
+        ]);
+
+        return redirect()->back()->with([
+            'notification' => [
+                '_status'  => true,
+                '_message' => 'Body checkup record updated successfully.',
+                '_type'    => 'success',
+            ],
+        ]);
+    }
+
+    /**
+     * Delete a Body Checkup record.
+     */
+    public function destroyBodyCheckup(Request $request)
+    {
+        $authUser = auth()->user();
+        $checkup = BodyCheckup::where('id', dv($request->id))->first();
+
+        if (!$checkup) {
+            return response()->json([
+                '_status'  => false,
+                '_message' => 'Body checkup record not found.',
+                '_type'    => 'error',
+            ], 404);
+        }
+
+        if ($authUser && $authUser->role_type === 'franchise') {
+            $owner = User::find($checkup->user_id);
+            if ($owner && (int)$owner->created_by !== (int)$authUser->id) {
+                return response()->json([
+                    '_status'  => false,
+                    '_message' => 'Unauthorized action.',
+                    '_type'    => 'error',
+                ], 403);
+            }
+        }
+
+        $checkup->delete();
+
+        return response()->json([
+            '_status'  => true,
+            '_message' => 'Body checkup record deleted successfully.',
+            '_type'    => 'success',
+        ], 200);
     }
 }

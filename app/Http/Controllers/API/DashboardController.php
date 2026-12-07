@@ -71,10 +71,13 @@ class DashboardController extends Controller
             $attendances = Attendance::leftJoin('users', 'attendances.user_id', '=', 'users.id')
                 ->where('users.role_type', 'user')
                 ->where('attendances.type', 2)
+                ->whereNotNull('attendances.weight')
                 ->where('attendances.weight', '!=', '')
                 ->where('attendances.user_id', $user->id)
-                ->whereBetween('attendances.date', [$startDate, $endDate])
+                ->whereNull('attendances.deleted_at')
+                ->whereBetween('attendances.date', [$startDate->toDateString(), $endDate->toDateString()])
                 ->orderBy('attendances.date', 'ASC')
+                ->orderBy('attendances.id', 'ASC')
                 ->select(
                     'attendances.date',
                     'attendances.weight'
@@ -135,15 +138,56 @@ class DashboardController extends Controller
             $title = 'Total Weight Loss Achieved Through Our App : ';
         }
 
+        // Plan Visit Information
+        $remainingPlanVisits = max(0, (int)($user['days'] ?? 0));
+
+        // Count unique completed visit dates (exclude deleted and duplicate attendance rows)
+        $completedPlanVisits = (int) Attendance::where('user_id', $user->id)
+            ->where('type', 2)
+            ->whereNull('deleted_at')
+            ->selectRaw('COUNT(DISTINCT COALESCE(date, DATE(created_at))) as unique_visits')
+            ->value('unique_visits');
+
+        $hasActivePlan = $remainingPlanVisits > 0;
+        $totalPlanVisits = ($hasActivePlan || $completedPlanVisits > 0)
+            ? ($remainingPlanVisits + $completedPlanVisits)
+            : 0;
+
+        $weeklyVisitTarget = 0;
+        if ($hasActivePlan && $totalPlanVisits > 0) {
+            $planWeeks = 0;
+            if (!empty($user['start_date']) && !empty($user['end_date'])) {
+                try {
+                    $planStart = Carbon::parse($user['start_date'])->startOfDay();
+                    $planEnd   = Carbon::parse($user['end_date'])->startOfDay();
+                    $diffDays  = $planStart->diffInDays($planEnd, false);
+                    if ($diffDays > 0) {
+                        $planWeeks = max(1, $diffDays / 7);
+                    }
+                } catch (\Throwable $e) {
+                    $planWeeks = 0;
+                }
+            }
+
+            if ($planWeeks <= 0) {
+                $planWeeks = max(1, (int)ceil($totalPlanVisits / 7));
+            }
+
+            $weeklyVisitTarget = min(7, max(1, (int)round($totalPlanVisits / $planWeeks)));
+        }
+
         $response = [
-            '_status'  => true,
-            '_message' => 'Data fetched successfully.',
-            '_tagline' => $title,
-            'days' => $user['days'],
-            'mealType'    => $mealType,
+            '_status'                   => true,
+            '_message'                  => 'Data fetched successfully.',
+            '_tagline'                  => $title,
+            'days'                      => $user['days'],
+            'mealType'                  => $mealType,
             'overall_weight_difference' => $diifference,
-            'current_weight' => $lastRecord['weight'] ?? '0',
-            'goal_weight' => $user['weight_goal'] ?? '0'
+            'current_weight'            => $lastRecord['weight'] ?? '0',
+            'goal_weight'               => $user['weight_goal'] ?? '0',
+            'total_plan_visits'         => $totalPlanVisits,
+            'completed_plan_visits'     => $completedPlanVisits,
+            'weekly_visit_target'       => $weeklyVisitTarget,
         ];
 
         return response()->json($response, 200);
