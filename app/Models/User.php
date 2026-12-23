@@ -421,6 +421,11 @@ class User extends Authenticatable
         return $this->hasMany(\App\Models\CoachNote::class, 'user_id');
     }
 
+    public function coach()
+    {
+        return $this->belongsTo(\App\Models\Coach::class, 'coach_name', 'name');
+    }
+
     /**
      * Recalculate and synchronize user pending days based on actual attendance logs ledger.
      *

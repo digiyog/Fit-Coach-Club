@@ -16,7 +16,9 @@ use App\Models\User;
 use App\Models\Attendance;
 use App\Models\ActivityLog;
 use App\Models\BodyCheckup;
+use App\Models\Coach;
 use App\Models\Notification;
+use Illuminate\Support\Facades\Schema;
 use Kreait\Laravel\Firebase\Facades\Firebase;
 use \Kreait\Firebase\Messaging;
 use Kreait\Firebase\Factory;
@@ -98,9 +100,56 @@ class UserController extends Controller
         // Set response
         if (!is_null($userProfile)) {
             $bucket_base_url = env('AWS_CloudFront_URL') ? rtrim(env('AWS_CloudFront_URL'), '/') . '/' : '';
+            $image_base_url = $bucket_base_url ?: (rtrim(config('app.url'), '/') . '/');
             $qrCode = ($franchiseInfo && !empty($franchiseInfo['qr_code']))
                 ? $bucket_base_url . config('constants.users.image_path') . '/' . $franchiseInfo['qr_code']
                 : '';
+
+            $coachPhoto = null;
+            $coachPhone = null;
+
+            if (!empty($userProfile->coach_name) && Schema::hasTable('coaches')) {
+                $profileFranchiseId = ($userProfile->id === $user->id)
+                    ? $user->created_by
+                    : User::where('id', $userProfile->id)->value('created_by');
+
+                $coach = null;
+                if (!empty($profileFranchiseId)) {
+                    $coach = Coach::where('franchise_id', $profileFranchiseId)
+                        ->where('name', $userProfile->coach_name)
+                        ->first();
+                }
+                if (!$coach) {
+                    $coach = Coach::where('name', $userProfile->coach_name)->first();
+                }
+
+                if ($coach) {
+                    $coachPhone = !empty($coach->mobile_number) ? $coach->mobile_number : null;
+                    if (!empty($coach->profile_image)) {
+                        if (preg_match('/^https?:\/\//i', $coach->profile_image)) {
+                            $coachPhoto = $coach->profile_image;
+                        } else {
+                            $coachPhoto = $image_base_url
+                                . ltrim(config('constants.users.image_path'), '/')
+                                . ltrim(str_replace(' ', '%20', $coach->profile_image), '/');
+                        }
+                    }
+                }
+            }
+
+            $monthlyActivitiesCount = 0;
+            if (Schema::hasTable('activity_logs')) {
+                $monthStart = Carbon::now()->startOfMonth()->startOfDay();
+                $todayEnd = Carbon::now()->endOfDay();
+                $monthlyActivitiesCount = (int) ActivityLog::where('user_id', $user->id)
+                    ->whereBetween('created_at', [$monthStart, $todayEnd])
+                    ->count();
+            }
+
+            $userProfile->setAttribute('coach_photo', $coachPhoto);
+            $userProfile->setAttribute('coach_phone', $coachPhone);
+            $userProfile->setAttribute('member_id', $userProfile->id);
+            $userProfile->setAttribute('monthly_activities_count', $monthlyActivitiesCount);
 
             $response = [
                 '_status' => true,
@@ -109,6 +158,7 @@ class UserController extends Controller
                 'weight' => $weight,
                 'weight_image' => $weight_image,
                 'weight_goal' => $weight_goal,
+                'monthly_activities_count' => $monthlyActivitiesCount,
                 '_data' => $userProfile,
             ];
 
