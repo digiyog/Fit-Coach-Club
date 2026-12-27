@@ -55,6 +55,7 @@ Route::prefix('users')->group(function () {
 
     // // User Notifications
     Route::post('notifications', [UserController::class, 'getNotifications']);
+    Route::post('notifications/mark-read', [UserController::class, 'unreadNotification']);
     Route::any('test-notification', [UserController::class, 'testNotification']);
     // //-------------------
 

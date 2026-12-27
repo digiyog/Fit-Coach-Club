@@ -598,26 +598,30 @@ class UserController extends Controller
      */
     public function getNotifications(Request $request)
     {
-        $responseCode   = 200;
-        $notifications  = null;
-        $errorMessage   = null;
-        $user           = auth()->user();
-        $limit          = config('constants.OTHER_RECORD.limit');
-        $unread_notification = Notification::where('user_id', $user->id)->where('status', 0)->count();
+        $responseCode        = 200;
+        $notifications       = null;
+        $errorMessage        = null;
+        $user                = auth()->user();
+        $unread_notification = 0;
 
         DB::beginTransaction();
         try {
-
-            $userId = $user->id;
-
             // Get User Notifications
-            $notifications = Notification::orderBy('id','DESC')
-            ->where(function ($query) use ($request ,$user) {
-                $query->where('user_id', $user->id);
-            })
-            ->paginate(15);
+            $notifications = Notification::orderBy('id', 'DESC')
+                ->where(function ($query) use ($user) {
+                    $query->where('user_id', $user->id);
+                })
+                ->paginate(15);
             //--------------------
-            Notification::where('user_id', $user->id)->update(['status' => 1]);
+
+            // Mark all unread notifications as read without modifying deleted rows (status = 2)
+            Notification::where('user_id', $user->id)
+                ->where('status', 0)
+                ->update(['status' => 1]);
+
+            $unread_notification = Notification::where('user_id', $user->id)
+                ->where('status', 0)
+                ->count();
 
             DB::commit();
         } catch (\Exception $e) {
@@ -625,6 +629,14 @@ class UserController extends Controller
             $errorMessage = $e->getMessage();
             \Log::error('Notifications fetch Error: ' . $e->getMessage());
             DB::rollBack();
+
+            try {
+                $unread_notification = Notification::where('user_id', $user->id)
+                    ->where('status', 0)
+                    ->count();
+            } catch (\Throwable $countException) {
+                $unread_notification = 0;
+            }
         }
 
         // Set response
@@ -639,6 +651,7 @@ class UserController extends Controller
             $response = [
                 '_status' => false,
                 '_message' => __('messages.records_not_found', ['record' => 'Notification']),
+                'unread_notification' => $unread_notification,
                 '_data' => null,
             ];
         }
@@ -647,24 +660,47 @@ class UserController extends Controller
     }
 
     /**
-     * Unread Notification.
+     * Mark Notification(s) as Read.
      *
      * @return \Illuminate\Http\Response|\Illuminate\Contracts\Routing\ResponseFactory
      */
     public function unreadNotification(Request $request)
     {
-        $responseCode = 200;
-        $notification = null;
-        $errorMessage = null;
-        $user = auth()->user();
+        $responseCode        = 200;
+        $notification        = null;
+        $notFound            = false;
+        $errorMessage        = null;
+        $user                = auth()->user();
+        $unread_notification = 0;
 
         DB::beginTransaction();
         try {
+            $notificationId = $request->input('notification_id');
 
-            // Update notification status
-            $notification = Notification::where('user_id', $user->id)
-            ->update(['read_status' => config('notification_constants.notification_read_status.READ.value')]);
-            //----------------------------
+            if (!empty($notificationId)) {
+                $exists = Notification::where('id', $notificationId)
+                    ->where('user_id', $user->id)
+                    ->where('status', '!=', 2)
+                    ->exists();
+
+                if (!$exists) {
+                    $notFound = true;
+                } else {
+                    $notification = Notification::where('id', $notificationId)
+                        ->where('user_id', $user->id)
+                        ->where('status', 0)
+                        ->update(['status' => 1]);
+                }
+            } else {
+                // Mark all unread notifications for the user as read
+                $notification = Notification::where('user_id', $user->id)
+                    ->where('status', 0)
+                    ->update(['status' => 1]);
+            }
+
+            $unread_notification = Notification::where('user_id', $user->id)
+                ->where('status', 0)
+                ->count();
 
             DB::commit();
         } catch (\Exception $e) {
@@ -672,22 +708,41 @@ class UserController extends Controller
             $errorMessage = $e->getMessage();
             \Log::error('Notification read Error: ' . $e->getMessage());
             DB::rollBack();
+
+            try {
+                $unread_notification = Notification::where('user_id', $user->id)
+                    ->where('status', 0)
+                    ->count();
+            } catch (\Throwable $countException) {
+                $unread_notification = 0;
+            }
         }
 
         // Set response
-        if (!is_null($notification)) {
+        if ($notFound) {
+
+            $response = [
+                '_status' => false,
+                '_message' => __('messages.records_not_found', ['record' => 'Notification']),
+                'unread_notification' => $unread_notification,
+                '_data' => null,
+            ];
+
+        } else if (!is_null($notification)) {
 
             $response = [
                 '_status' => true,
                 '_message' => __('messages.records_updated', ['record' => 'Notification']),
+                'unread_notification' => $unread_notification,
                 '_data' => null,
             ];
 
-        } else if(empty($notification) && is_null($errorMessage)) {
+        } else if (empty($notification) && is_null($errorMessage)) {
 
             $response = [
                 '_status' => false,
                 '_message' => __('messages.records_updation_failed', ['record' => 'Notification']),
+                'unread_notification' => $unread_notification,
                 '_data' => null,
             ];
 
@@ -700,6 +755,7 @@ class UserController extends Controller
             $response = [
                 '_status' => false,
                 '_message' => __('messages.something_went_wrong'),
+                'unread_notification' => $unread_notification,
                 '_data' => null,
             ];
         }
