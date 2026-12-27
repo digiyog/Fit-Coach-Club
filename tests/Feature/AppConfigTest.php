@@ -50,6 +50,7 @@ class AppConfigTest extends TestCase
                 $table->decimal('rating', 3, 1)->nullable();
                 $table->dateTime('rating_date')->nullable();
                 $table->rememberToken();
+                $table->softDeletes();
                 $table->timestamps();
             });
         }
@@ -417,6 +418,38 @@ class AppConfigTest extends TestCase
         ]);
 
         $response = $this->actingAs($user, 'sanctum')->postJson('/api/app-config', [
+            'platform' => 'android',
+            'version'  => '1.0.19',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                '_status'  => true,
+                '_message' => 'ok',
+                'data'     => [
+                    'rating_required' => 0,
+                ],
+            ]);
+    }
+
+    /**
+     * 12B. Test Bearer token header resolution for user without rating gets rating_required = 0
+     */
+    public function test_bearer_token_header_user_without_rating_gets_rating_required_zero()
+    {
+        AppConfig::create([
+            'android_latest_version' => '1.0.19',
+            'rating_required'        => 1,
+        ]);
+
+        $user = User::factory()->create([
+            'rating'      => null,
+            'rating_date' => null,
+        ]);
+
+        $token = $user->createToken('test_token')->plainTextToken;
+
+        $response = $this->withHeader('Authorization', 'Bearer ' . $token)->postJson('/api/app-config', [
             'platform' => 'android',
             'version'  => '1.0.19',
         ]);
