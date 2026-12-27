@@ -214,6 +214,10 @@ Route::prefix('nutrition-panel')->group(function () {
         Route::any('view-attendance/{id}', [Controllers\NutritionPanel\UserController::class, 'viewAttendence'])->name('nutritionPanel.users.viewAttendance');
         Route::get('/view-weight-image/{id}', [Controllers\NutritionPanel\UserController::class, 'viewWeightImage'])->name('nutritionPanel.users.viewWeightImage');
         Route::get('/details/{id}', [Controllers\NutritionPanel\UserController::class, 'details'])->name('nutritionPanel.users.details');
+        Route::get('/body-checkups/{id}', [Controllers\NutritionPanel\UserController::class, 'bodyCheckups'])->name('nutritionPanel.users.bodyCheckups');
+        Route::post('/body-checkups/{id}/store', [Controllers\NutritionPanel\UserController::class, 'storeBodyCheckup'])->name('nutritionPanel.users.storeBodyCheckup');
+        Route::post('/body-checkups/{id}/update/{checkupId}', [Controllers\NutritionPanel\UserController::class, 'updateBodyCheckup'])->name('nutritionPanel.users.updateBodyCheckup');
+        Route::delete('/body-checkups/destroy', [Controllers\NutritionPanel\UserController::class, 'destroyBodyCheckup'])->name('nutritionPanel.users.destroyBodyCheckup');
         Route::get('{type?}', [Controllers\NutritionPanel\UserController::class, 'index'])->name('nutritionPanel.users.index');
     });
     //--------

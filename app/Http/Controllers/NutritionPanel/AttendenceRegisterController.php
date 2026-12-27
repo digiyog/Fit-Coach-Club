@@ -95,7 +95,8 @@ class AttendenceRegisterController extends Controller
         }
 
         $allMembers = $query->withCount(['user_attendence as total_present' => function ($q) use ($month, $year) {
-            $q->where('type', 2)->where(function($sub) use ($month, $year) {
+            $q->select(\DB::raw('COUNT(DISTINCT COALESCE(date, DATE(created_at)))'))
+            ->where('type', 2)->where(function($sub) use ($month, $year) {
                 $sub->where(function($sub1) use ($month, $year) {
                     $sub1->whereNotNull('date')->whereMonth('date', $month)->whereYear('date', $year);
                 })->orWhere(function($sub2) use ($month, $year) {

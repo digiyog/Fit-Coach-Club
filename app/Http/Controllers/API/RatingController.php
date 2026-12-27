@@ -4,8 +4,11 @@ namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
 use App\Models\Rating;
+use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 
@@ -30,7 +33,7 @@ class RatingController extends Controller
         // 1. Validate rating input: must be numeric and between 1.0 and 5.0
         $validator = Validator::make($request->all(), [
             'rating'  => 'required|numeric|min:1|max:5',
-            'message' => 'nullable|string',
+            'message' => 'nullable|string|max:1000',
         ]);
 
         if ($validator->fails()) {
@@ -50,54 +53,56 @@ class RatingController extends Controller
         }
 
         try {
-            // 2. Format rating as string-compatible decimal value (e.g. 4.0, 4.5, 5.0)
+            // Ensure request does not hang indefinitely on slow DB locks
+            if (DB::getDriverName() === 'mysql') {
+                try {
+                    DB::statement('SET SESSION innodb_lock_wait_timeout = 5');
+                } catch (\Throwable $timeoutEx) {
+                    // Ignore if user lacks privilege
+                }
+            }
+
             $formattedRating = number_format((float)$request->rating, 1, '.', '');
+            $now = Carbon::now();
 
-            // 3. Check if user already submitted a rating to prevent duplicate entries
-            $existingRating = Rating::where('user_id', $user->id)->first();
+            $ratingRecord = DB::transaction(function () use ($request, $user, $formattedRating, $now) {
+                $existingRating = Rating::where('user_id', $user->id)->first();
 
-            if ($existingRating) {
-                // Update existing rating
-                $existingRating->update([
-                    'rating'         => $formattedRating,
-                    'message'        => $request->has('message') ? $request->message : $existingRating->message,
-                    'rating_user_id' => $user->created_by ?? $existingRating->rating_user_id,
-                ]);
-            } else {
-                // Create new rating
-                Rating::create([
-                    'user_id'        => $user->id,
-                    'rating_user_id' => $user->created_by ?? null,
-                    'rating'         => $formattedRating,
-                    'message'        => $request->input('message'),
-                ]);
-            }
-
-            // 4. Store rating and the date/time on which it was added in the user record
-            try {
-                $now = \Carbon\Carbon::now();
-                $userUpdate = [];
-                if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'rating')) {
-                    $userUpdate['rating'] = $formattedRating;
-                }
-                if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'rating_date')) {
-                    $userUpdate['rating_date'] = $now;
-                }
-
-                if (!empty($userUpdate)) {
-                    $user->update($userUpdate);
+                if ($existingRating) {
+                    $existingRating->update([
+                        'rating'         => $formattedRating,
+                        'message'        => $request->has('message') ? $request->input('message') : $existingRating->message,
+                        'rating_user_id' => $user->created_by ?? $existingRating->rating_user_id,
+                    ]);
+                    $record = $existingRating;
                 } else {
-                    $user->rating = $formattedRating;
-                    $user->rating_date = $now;
-                    $user->save();
+                    $record = Rating::create([
+                        'user_id'        => $user->id,
+                        'rating_user_id' => $user->created_by ?? null,
+                        'rating'         => $formattedRating,
+                        'message'        => $request->input('message'),
+                    ]);
                 }
-            } catch (\Throwable $userEx) {
-                Log::warning('Could not store rating on user record: ' . $userEx->getMessage());
-            }
+
+                // Direct indexed update on users table (no slow Schema::hasColumn INFORMATION_SCHEMA lookup)
+                DB::table('users')->where('id', $user->id)->update([
+                    'rating'      => $formattedRating,
+                    'rating_date' => $now,
+                    'updated_at'  => $now,
+                ]);
+
+                return $record;
+            });
 
             return response()->json([
                 '_status'  => true,
                 '_message' => 'Rating submitted successfully',
+                '_data'    => [
+                    'id'          => $ratingRecord->id,
+                    'rating'      => $formattedRating,
+                    'message'     => $ratingRecord->message,
+                    'rating_date' => $now->toDateTimeString(),
+                ],
             ], 200);
 
         } catch (\Throwable $e) {
@@ -108,7 +113,7 @@ class RatingController extends Controller
 
             return response()->json([
                 '_status'  => false,
-                '_message' => 'Something went wrong',
+                '_message' => 'Unable to submit rating. Please try again.',
             ], 500);
         }
     }

@@ -57,7 +57,8 @@ class Attendance extends Model
         }]);
 
         $attendenceRegister = $attendenceRegister->withCount(['user_attendence as total_present' => function ($query) use ($month, $year) {
-            $query->where('type', 2)->where(function($q) use ($month, $year) {
+            $query->select(\DB::raw('COUNT(DISTINCT COALESCE(date, DATE(created_at)))'))
+            ->where('type', 2)->where(function($q) use ($month, $year) {
                 $q->where(function($sub1) use ($month, $year) {
                     $sub1->whereNotNull('date')->whereMonth('date', $month)->whereYear('date', $year);
                 })->orWhere(function($sub2) use ($month, $year) {
