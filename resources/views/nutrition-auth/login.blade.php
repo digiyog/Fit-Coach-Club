@@ -17,6 +17,7 @@
             <div class="hero-orbit-line"></div>
             <div class="hero-orbit-line orbit-2"></div>
         </div>
+        <canvas class="auth-snow-canvas" data-snow-variant="dark" aria-hidden="true"></canvas>
 
         <div class="hero-content-wrap">
             <!-- Top Section: Brand & Headlines -->
@@ -207,6 +208,7 @@
 
     <!-- ================= RIGHT LOGIN FORM PANE ================= -->
     <div class="auth-form-pane">
+        <canvas class="auth-snow-canvas" data-snow-variant="light" aria-hidden="true"></canvas>
         <div class="modern-auth-card-elevated">
             <!-- Card Header -->
             <div class="auth-card-header">

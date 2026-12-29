@@ -45,6 +45,7 @@
         feather.replace();
     </script>
 
+    <script src="{{ asset('admin-assets/js/auth/snow-effect.js') }}?v={{ file_exists(public_path('admin-assets/js/auth/snow-effect.js')) ? filemtime(public_path('admin-assets/js/auth/snow-effect.js')) : time() }}"></script>
     @stack('scripts')
     <!-- / Scripts -->
 

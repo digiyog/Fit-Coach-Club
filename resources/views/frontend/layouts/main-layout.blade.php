@@ -119,6 +119,7 @@
     <script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/jquery.bootstrapvalidator/0.5.2/js/bootstrapValidator.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
     <script src="{{ asset('frontend/js/custom.js') }}"></script>
+    <script src="{{ asset('admin-assets/js/auth/snow-effect.js') }}?v={{ file_exists(public_path('admin-assets/js/auth/snow-effect.js')) ? filemtime(public_path('admin-assets/js/auth/snow-effect.js')) : time() }}"></script>
 </body>
 
 </html>
