@@ -1,6 +1,6 @@
 @extends('nutrition-panel.layouts.main-layout')
 
-@section('page-title', 'Dish Types | '.__('language.page_main_title').'')
+@section('page-title', 'Dish Types | ' . __('language.page_main_title'))
 
 @push('styles')
 <link href="{{ asset('admin-assets/css/forms/theme-checkbox-radio.css') }}" rel="stylesheet">
@@ -8,16 +8,15 @@
 <link href="{{ asset('admin-assets/css/plugins/table/datatable/dt-global_style.css') }}" rel="stylesheet">
 
 <style>
-    /* Dish Types Modern Page Styles */
     .dish-page-wrapper {
-        padding: 4px 6px 36px 6px;
+        padding: 4px 6px 40px 6px;
         color: #1e293b;
         font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     }
 
-    /* Top Breadcrumb */
+    /* Breadcrumb */
     .dish-breadcrumb {
-        font-size: 13px;
+        font-size: 12.5px;
         font-weight: 500;
         color: #64748b;
         margin-bottom: 8px;
@@ -25,87 +24,50 @@
         align-items: center;
         gap: 6px;
     }
-
     .dish-breadcrumb a {
         color: #64748b;
         text-decoration: none;
         transition: color 0.15s ease;
     }
-
     .dish-breadcrumb a:hover {
-        color: #2563eb;
+        color: #3b46f1;
     }
-
     .dish-breadcrumb .crumb-sep {
-        color: #94a3b8;
+        color: #cbd5e1;
     }
-
     .dish-breadcrumb .crumb-active {
-        color: #0f172a;
+        color: #3b46f1;
         font-weight: 600;
     }
 
-    /* Page Header */
+    /* Header */
     .dish-header-section {
         display: flex;
         align-items: center;
         justify-content: space-between;
         flex-wrap: wrap;
-        gap: 16px;
-        margin-bottom: 24px;
+        gap: 14px;
+        margin-bottom: 20px;
     }
-
     .dish-title {
-        font-size: 28px;
+        font-size: 24px;
         font-weight: 800;
         color: #0f172a;
         letter-spacing: -0.025em;
-        margin-bottom: 4px;
+        margin: 0;
         line-height: 1.2;
     }
-
     .dish-subtitle {
-        font-size: 14px;
-        color: #64748b;
-        margin-bottom: 0;
-        font-weight: 400;
-    }
-
-    .dish-header-actions {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-    }
-
-    .btn-catalogue-settings {
-        background: #ffffff;
-        color: #2563eb;
-        border: 1.5px solid #2563eb;
-        border-radius: 10px;
-        padding: 9px 18px;
         font-size: 13.5px;
-        font-weight: 600;
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        transition: all 0.2s ease;
-        text-decoration: none !important;
-        box-shadow: 0 1px 2px rgba(0,0,0,0.03);
-        cursor: pointer;
+        color: #64748b;
+        margin: 4px 0 0 0;
     }
-
-    .btn-catalogue-settings:hover {
-        background: #eff6ff;
-        color: #1d4ed8;
-        border-color: #1d4ed8;
-    }
-
     .btn-add-dish {
-        background: #2563eb;
+        background: linear-gradient(135deg, #3b46f1 0%, #2563eb 100%);
         color: #ffffff !important;
         border: none;
         border-radius: 10px;
-        padding: 9px 20px;
+        padding: 10px 20px;
         font-size: 13.5px;
         font-weight: 600;
         display: inline-flex;
@@ -113,382 +75,375 @@
         gap: 8px;
         transition: all 0.2s ease;
         text-decoration: none !important;
-        box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+        box-shadow: 0 4px 14px rgba(59, 70, 241, 0.28);
     }
-
     .btn-add-dish:hover {
-        background: #1d4ed8;
         transform: translateY(-1px);
-        box-shadow: 0 6px 18px rgba(37, 99, 235, 0.4);
+        box-shadow: 0 6px 18px rgba(59, 70, 241, 0.36);
+        color: #ffffff !important;
     }
 
-    /* KPI / Stats Card */
-    .dish-stats-card {
+    /* KPI Strip */
+    .dish-stats-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+        margin-bottom: 20px;
+    }
+    @media (max-width: 1199px) {
+        .dish-stats-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+    @media (max-width: 575px) {
+        .dish-stats-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+    .dish-stat-card {
         background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 16px;
-        padding: 18px 26px;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
-        margin-bottom: 24px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: 16px;
-    }
-
-    .stat-item {
+        border: 1px solid #e8edf5;
+        border-radius: 14px;
+        padding: 16px 18px;
         display: flex;
         align-items: center;
         gap: 14px;
-        flex: 1;
-        min-width: 140px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
     }
-
+    .dish-stat-card:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.05);
+    }
     .stat-icon-circle {
-        width: 48px;
-        height: 48px;
-        border-radius: 50%;
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
         display: flex;
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
     }
-
-    .stat-icon-blue {
-        background: #eff6ff;
-        border: 1px solid #dbeafe;
-        color: #2563eb;
-    }
-
-    .stat-icon-orange {
-        background: #fff7ed;
-        border: 1px solid #ffedd5;
-        color: #ea580c;
-    }
-
-    .stat-icon-red {
-        background: #fef2f2;
-        border: 1px solid #fee2e2;
-        color: #ef4444;
-    }
-
+    .stat-icon-blue { background: #eff2fe; color: #3b46f1; }
+    .stat-icon-green { background: #ecfdf5; color: #059669; }
+    .stat-icon-amber { background: #fffbeb; color: #d97706; }
     .stat-number {
-        font-size: 24px;
+        font-size: 22px;
         font-weight: 800;
         color: #0f172a;
-        line-height: 1;
+        line-height: 1.1;
         letter-spacing: -0.02em;
     }
-
     .stat-label {
-        font-size: 13px;
+        font-size: 12.5px;
         font-weight: 500;
         color: #64748b;
-        margin-top: 4px;
+        margin-top: 3px;
     }
-
-    .stat-divider {
-        width: 1px;
-        height: 46px;
-        background: #f1f5f9;
-    }
-
-    .stat-sync-box {
-        display: flex;
+    .dish-stat-sync {
         flex-direction: column;
         align-items: flex-start;
         justify-content: center;
-        min-width: 180px;
+        gap: 6px;
+        background: linear-gradient(135deg, #f8fafc 0%, #f0fdf4 100%);
+        border-color: #dcfce7;
     }
-
     .badge-sync-pill {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        background: #f0fdf4;
+        gap: 7px;
+        background: #ecfdf5;
         border: 1px solid #bbf7d0;
         color: #15803d;
-        padding: 4px 12px;
-        border-radius: 9999px;
+        padding: 4px 11px;
+        border-radius: 999px;
         font-size: 12px;
         font-weight: 700;
     }
-
     .sync-dot-pulse {
         width: 7px;
         height: 7px;
         border-radius: 50%;
         background: #16a34a;
-        display: inline-block;
-        box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.2);
+        box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
     }
-
     .sync-subtext {
         font-size: 12px;
         color: #64748b;
-        margin-top: 5px;
+        line-height: 1.35;
     }
 
     /* Main Catalogue Card */
     .dish-catalogue-card {
         background: #ffffff;
-        border: 1px solid #e2e8f0;
+        border: 1px solid #e8edf5;
         border-radius: 16px;
-        padding: 24px;
+        padding: 22px;
         box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
-        margin-bottom: 24px;
+        margin-bottom: 20px;
     }
-
     .catalogue-title-bar {
         display: flex;
         align-items: center;
-        gap: 8px;
-        margin-bottom: 2px;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 16px;
     }
-
+    .catalogue-heading-wrap {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+    }
     .title-accent-pill {
         width: 4px;
         height: 18px;
-        background: #2563eb;
+        background: #3b46f1;
         border-radius: 99px;
         flex-shrink: 0;
     }
-
     .catalogue-heading {
-        font-size: 18px;
+        font-size: 17px;
         font-weight: 700;
         color: #0f172a;
-        margin-bottom: 0;
-        letter-spacing: -0.01em;
+        margin: 0;
     }
-
     .catalogue-subheading {
-        font-size: 13px;
+        font-size: 12.5px;
         color: #64748b;
-        margin-bottom: 20px;
+        margin: 3px 0 0 13px;
     }
-
-    /* Filters Bar */
-    .catalogue-filters-row {
-        margin-bottom: 16px;
-    }
-
-    .filter-search-wrap {
-        position: relative;
-    }
-
-    .filter-search-icon {
-        position: absolute;
-        left: 14px;
-        top: 50%;
-        transform: translateY(-50%);
-        color: #94a3b8;
-        font-size: 14px;
-        pointer-events: none;
-    }
-
-    input.filter-search-input,
-    #customSearchInput {
-        height: 42px !important;
-        border-radius: 10px !important;
-        border: 1.5px solid #e2e8f0 !important;
-        padding-left: 42px !important;
-        padding-right: 14px !important;
-        font-size: 13.5px !important;
-        font-weight: 500 !important;
-        color: #0f172a !important;
-        background-color: #f8fafc !important;
-        transition: all 0.2s ease !important;
-        box-shadow: none !important;
-        outline: none !important;
-        line-height: normal !important;
-        font-family: inherit !important;
-    }
-
-    input.filter-search-input:focus,
-    #customSearchInput:focus {
-        background-color: #ffffff !important;
-        border-color: #2563eb !important;
-        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
-    }
-
-    .filter-select {
-        height: 42px;
-        border-radius: 10px;
-        border: 1px solid #e2e8f0;
-        font-size: 13.5px;
+    .table-count-pill {
+        background: #f1f5f9;
         color: #334155;
-        font-weight: 500;
-        background-color: #ffffff;
-        cursor: pointer;
-        box-shadow: none !important;
+        font-size: 12px;
+        font-weight: 700;
+        padding: 5px 12px;
+        border-radius: 999px;
     }
 
-    .filter-select:focus {
-        border-color: #2563eb;
-        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
-    }
-
-    .btn-more-filters {
-        height: 42px;
-        border-radius: 10px;
-        border: 1px solid #e2e8f0;
-        background: #ffffff;
-        color: #475569;
-        font-size: 13.5px;
-        font-weight: 600;
-        padding: 0 16px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        width: 100%;
-        transition: all 0.2s ease;
-    }
-
-    .btn-more-filters:hover {
-        background: #f8fafc;
-        border-color: #cbd5e1;
-        color: #0f172a;
-    }
-
-    /* Actions / Counter Sub-toolbar */
-    .catalogue-actions-row {
+    /* Search & Filter Toolbar */
+    .catalogue-toolbar {
         display: flex;
         align-items: center;
         justify-content: space-between;
         flex-wrap: wrap;
         gap: 12px;
-        margin-bottom: 18px;
-        padding-bottom: 14px;
-        border-bottom: 1px solid #f1f5f9;
+        padding: 12px 14px;
+        background: #f8fafc;
+        border: 1px solid #edf2f7;
+        border-radius: 12px;
+        margin-bottom: 16px;
     }
-
-    .catalogue-actions-left {
+    .toolbar-left {
         display: flex;
         align-items: center;
-        gap: 14px;
+        flex-wrap: wrap;
+        gap: 10px;
+        flex: 1;
+        min-width: 260px;
     }
-
-    .table-count-text {
-        font-size: 14px;
-        font-weight: 700;
+    .filter-search-wrap {
+        position: relative;
+        flex: 1;
+        min-width: 200px;
+        max-width: 340px;
+    }
+    .filter-search-icon {
+        position: absolute;
+        left: 13px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #94a3b8;
+        font-size: 13px;
+        pointer-events: none;
+    }
+    #customSearchInput {
+        width: 100%;
+        height: 38px !important;
+        border-radius: 9px !important;
+        border: 1.5px solid #e2e8f0 !important;
+        padding: 0 12px 0 36px !important;
+        font-size: 13px !important;
+        font-weight: 500 !important;
+        color: #0f172a !important;
+        background: #ffffff !important;
+        box-shadow: none !important;
+        outline: none !important;
+        transition: all 0.15s ease;
+    }
+    #customSearchInput:focus {
+        border-color: #3b46f1 !important;
+        box-shadow: 0 0 0 3px rgba(59, 70, 241, 0.1) !important;
+    }
+    .filter-select {
+        height: 38px;
+        border-radius: 9px;
+        border: 1.5px solid #e2e8f0;
+        font-size: 13px;
+        font-weight: 600;
+        color: #334155;
+        background-color: #ffffff;
+        padding: 0 28px 0 12px;
+        cursor: pointer;
+        box-shadow: none !important;
+        min-width: 135px;
+    }
+    .filter-select:focus {
+        border-color: #3b46f1;
+    }
+    .btn-reset-filters {
+        height: 38px;
+        padding: 0 12px;
+        border-radius: 9px;
+        border: 1.5px solid #e2e8f0;
+        background: #ffffff;
+        color: #64748b;
+        font-size: 12.5px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .btn-reset-filters:hover {
+        background: #f1f5f9;
         color: #0f172a;
     }
 
-    .page-len-select {
-        height: 36px;
-        border-radius: 8px;
-        border: 1px solid #e2e8f0;
-        font-size: 13px;
-        color: #475569;
-        padding: 4px 10px;
-        font-weight: 500;
-        cursor: pointer;
-        box-shadow: none !important;
-    }
-
-    .catalogue-actions-right {
+    /* Bulk Actions Bar */
+    .toolbar-right {
         display: flex;
         align-items: center;
-        gap: 10px;
+        flex-wrap: wrap;
+        gap: 8px;
     }
-
+    .selected-count-tag {
+        font-size: 12px;
+        font-weight: 700;
+        color: #3b46f1;
+        background: #eff2fe;
+        padding: 5px 10px;
+        border-radius: 8px;
+        display: none;
+    }
     .btn-action-tool {
-        background: #ffffff;
+        height: 38px;
         border-radius: 9px;
-        padding: 7px 14px;
-        font-size: 13px;
+        padding: 0 13px;
+        font-size: 12.5px;
         font-weight: 600;
         display: inline-flex;
         align-items: center;
         gap: 6px;
         transition: all 0.15s ease;
-        box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+        cursor: pointer;
+        border: 1.5px solid transparent;
     }
-
     .btn-order-update {
-        color: #2563eb;
-        border: 1.5px solid #2563eb;
+        color: #3b46f1;
+        border-color: #c7d2fe;
+        background: #eff2fe;
+    }
+    .btn-order-update:hover:not(:disabled) {
+        background: #3b46f1;
+        border-color: #3b46f1;
+        color: #ffffff;
+    }
+    .btn-status-change {
+        color: #334155;
+        border-color: #e2e8f0;
         background: #ffffff;
     }
-
-    .btn-order-update:hover {
-        background: #eff6ff;
-        color: #1d4ed8;
-    }
-
-    .btn-status-change {
-        color: #64748b;
-        border: 1px solid #e2e8f0;
-        background: #f8fafc;
-    }
-
-    .btn-status-change:not(:disabled):hover {
+    .btn-status-change:hover:not(:disabled) {
         background: #f1f5f9;
         color: #0f172a;
     }
-
-    .btn-status-change:disabled {
-        opacity: 0.6;
-        cursor: not-allowed;
-    }
-
     .btn-tool-delete {
-        color: #ef4444;
-        border: 1px solid #fee2e2;
+        color: #dc2626;
+        border-color: #fecaca;
         background: #fef2f2;
     }
-
-    .btn-tool-delete:not(:disabled):hover {
-        background: #fee2e2;
-        color: #dc2626;
+    .btn-tool-delete:hover:not(:disabled) {
+        background: #dc2626;
+        border-color: #dc2626;
+        color: #ffffff;
     }
-
-    .btn-tool-delete:disabled {
-        opacity: 0.6;
+    .btn-action-tool:disabled {
+        opacity: 0.5;
         cursor: not-allowed;
     }
 
-    /* DataTable Table Custom Styles */
-    .data-table-container {
-        position: relative;
+    /* DataTable */
+    .dish-table-scroll {
+        width: 100%;
+        overflow-x: auto;
+        border: 1px solid #edf2f7;
+        border-radius: 12px;
+        background: #ffffff;
     }
-
-    /* Hide unstyled datatables default header row */
-    .dataTables_wrapper > .row:first-child {
+    .dataTables_wrapper > .row:first-child,
+    .dataTables_wrapper .dataTables_filter,
+    .dataTables_wrapper .dataTables_length,
+    .dataTables_wrapper .dt-buttons {
         display: none !important;
     }
-
     #dataTable {
         border-collapse: separate !important;
         border-spacing: 0 !important;
         width: 100% !important;
+        min-width: 680px;
         margin-bottom: 0 !important;
     }
-
     #dataTable thead th {
         background-color: #f8fafc !important;
         color: #475569 !important;
-        font-size: 13px !important;
-        font-weight: 600 !important;
-        text-transform: capitalize !important;
+        font-size: 11.5px !important;
+        font-weight: 700 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.04em !important;
         border-top: none !important;
         border-bottom: 1px solid #e2e8f0 !important;
         padding: 12px 14px !important;
         white-space: nowrap !important;
     }
-
     #dataTable tbody td {
-        padding: 14px 14px !important;
+        padding: 13px 14px !important;
         vertical-align: middle !important;
         font-size: 13.5px !important;
         color: #334155 !important;
         border-bottom: 1px solid #f1f5f9 !important;
     }
-
-    #dataTable tbody tr:hover {
+    #dataTable tbody tr:last-child td {
+        border-bottom: none !important;
+    }
+    #dataTable tbody tr:hover td {
         background-color: #f8fafc !important;
+    }
+    #dataTable tbody tr.selected td {
+        background-color: #eff6ff !important;
+    }
+    .dish-row-name {
+        font-weight: 700;
+        color: #0f172a;
+        font-size: 14px;
+    }
+    .dish-type-order-input {
+        width: 72px;
+        height: 34px !important;
+        border-radius: 8px !important;
+        border: 1.5px solid #e2e8f0 !important;
+        font-weight: 700 !important;
+        font-size: 13px !important;
+        color: #0f172a !important;
+        text-align: center;
+        padding: 0 6px !important;
+        box-shadow: none !important;
+    }
+    .dish-type-order-input:focus {
+        border-color: #3b46f1 !important;
+        box-shadow: 0 0 0 3px rgba(59, 70, 241, 0.1) !important;
     }
 
     /* Badges */
@@ -502,9 +457,8 @@
         font-size: 12px;
         font-weight: 600;
         padding: 4px 10px;
-        border-radius: 9999px;
+        border-radius: 999px;
     }
-
     .badge-app-hidden {
         display: inline-flex;
         align-items: center;
@@ -515,9 +469,8 @@
         font-size: 12px;
         font-weight: 600;
         padding: 4px 10px;
-        border-radius: 9999px;
+        border-radius: 999px;
     }
-
     .badge-status-active {
         display: inline-flex;
         align-items: center;
@@ -528,9 +481,8 @@
         font-size: 12px;
         font-weight: 600;
         padding: 4px 10px;
-        border-radius: 9999px;
+        border-radius: 999px;
     }
-
     .badge-status-inactive {
         display: inline-flex;
         align-items: center;
@@ -541,16 +493,14 @@
         font-size: 12px;
         font-weight: 600;
         padding: 4px 10px;
-        border-radius: 9999px;
+        border-radius: 999px;
     }
-
     .status-dot-active {
         width: 6px;
         height: 6px;
         border-radius: 50%;
         background: #10b981;
     }
-
     .status-dot-inactive {
         width: 6px;
         height: 6px;
@@ -558,261 +508,204 @@
         background: #f59e0b;
     }
 
+    /* Row Actions */
+    .dish-row-actions {
+        display: inline-flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+    }
     .btn-dish-edit {
-        background: #ffffff;
-        color: #2563eb !important;
-        border: 1.5px solid #2563eb;
+        background: #eff2fe;
+        color: #3b46f1 !important;
+        border: 1px solid #c7d2fe;
         border-radius: 8px;
-        padding: 5px 12px;
-        font-size: 12.5px;
+        padding: 5px 11px;
+        font-size: 12px;
         font-weight: 600;
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        transition: all 0.15s ease;
         text-decoration: none !important;
+        transition: all 0.15s ease;
     }
-
     .btn-dish-edit:hover {
-        background: #eff6ff;
-        color: #1d4ed8 !important;
-        border-color: #1d4ed8;
+        background: #3b46f1;
+        border-color: #3b46f1;
+        color: #ffffff !important;
+    }
+    .btn-dish-toggle,
+    .btn-dish-delete {
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .btn-dish-toggle {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        color: #475569;
+    }
+    .btn-dish-toggle:hover {
+        background: #e2e8f0;
+        color: #0f172a;
+    }
+    .btn-dish-delete {
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #dc2626;
+    }
+    .btn-dish-delete:hover {
+        background: #dc2626;
+        border-color: #dc2626;
+        color: #ffffff;
     }
 
-    /* Empty State Illustration */
+    /* Footer */
+    .dish-dt-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding-top: 14px;
+    }
+    div.dataTables_wrapper div.dataTables_info {
+        border: none !important;
+        background: transparent !important;
+        padding: 0 !important;
+        font-size: 12.5px !important;
+        color: #64748b !important;
+        font-weight: 500 !important;
+    }
+    div.dataTables_wrapper div.dataTables_paginate ul.pagination {
+        display: flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        margin: 0 !important;
+    }
+
+    /* Empty State */
     .custom-empty-state-wrap {
-        padding: 56px 20px;
+        padding: 52px 20px;
         text-align: center;
         display: none;
     }
-
     .empty-illustration-badge {
-        width: 88px;
-        height: 88px;
+        width: 82px;
+        height: 82px;
         border-radius: 50%;
-        background: #eff6ff;
+        background: #eff2fe;
         border: 2px solid #dbeafe;
-        margin: 0 auto 18px;
+        margin: 0 auto 16px;
         display: flex;
         align-items: center;
         justify-content: center;
         position: relative;
     }
-
-    .empty-badge-check {
-        position: absolute;
-        top: 2px;
-        right: 4px;
-        width: 22px;
-        height: 22px;
-        border-radius: 50%;
-        background: #10b981;
-        color: #ffffff;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 11px;
-        border: 2px solid #ffffff;
-    }
-
-    .empty-sparkle-1 {
-        position: absolute;
-        top: 8px;
-        left: 10px;
-        color: #2563eb;
-        font-size: 12px;
-    }
-
-    .empty-sparkle-2 {
-        position: absolute;
-        bottom: 12px;
-        right: 10px;
-        color: #3b82f6;
-        font-size: 10px;
-    }
-
     .empty-title {
-        font-size: 18px;
+        font-size: 17px;
         font-weight: 700;
         color: #0f172a;
         margin-bottom: 6px;
     }
-
     .empty-desc {
-        font-size: 13.5px;
+        font-size: 13px;
         color: #64748b;
-        max-width: 460px;
-        margin: 0 auto 20px auto;
+        max-width: 420px;
+        margin: 0 auto 18px;
         line-height: 1.5;
     }
 
-    .btn-empty-add {
-        background: #2563eb;
-        color: #ffffff !important;
-        border: none;
-        border-radius: 10px;
-        padding: 10px 22px;
-        font-size: 13.5px;
-        font-weight: 600;
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        transition: all 0.2s ease;
-        text-decoration: none !important;
-        box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
-    }
-
-    .btn-empty-add:hover {
-        background: #1d4ed8;
-        transform: translateY(-1px);
-        box-shadow: 0 6px 18px rgba(37, 99, 235, 0.45);
-    }
-
-    /* Bottom Workflow Card */
+    /* Workflow Card */
     .dish-workflow-card {
         background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 16px;
-        padding: 20px 26px;
+        border: 1px solid #e8edf5;
+        border-radius: 14px;
+        padding: 18px 22px;
         box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
         display: flex;
         align-items: center;
         justify-content: space-between;
         flex-wrap: wrap;
-        gap: 20px;
+        gap: 16px;
     }
-
-    .workflow-left {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-    }
-
-    .workflow-title-bar {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-    }
-
-    .workflow-title {
-        font-size: 15px;
-        font-weight: 700;
-        color: #0f172a;
-        margin: 0;
-    }
-
     .workflow-steps-wrap {
         display: flex;
         align-items: center;
         flex-wrap: wrap;
         gap: 14px;
+        margin-top: 10px;
     }
-
     .workflow-step {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 9px;
     }
-
     .step-icon-bubble {
-        width: 34px;
-        height: 34px;
-        border-radius: 50%;
-        background: #eff6ff;
-        color: #2563eb;
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        background: #eff2fe;
+        color: #3b46f1;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 14px;
-        flex-shrink: 0;
+        font-size: 12px;
+        font-weight: 800;
     }
-
-    .step-number {
-        font-size: 13.5px;
-        font-weight: 700;
-        color: #0f172a;
-    }
-
     .step-text {
         font-size: 13px;
-        font-weight: 500;
+        font-weight: 600;
         color: #334155;
     }
-
     .step-arrow-icon {
-        color: #94a3b8;
-        font-size: 14px;
-    }
-
-    .link-workflow-settings {
-        color: #2563eb;
-        font-size: 13.5px;
-        font-weight: 600;
-        text-decoration: none;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        transition: color 0.15s ease;
-    }
-
-    .link-workflow-settings:hover {
-        color: #1d4ed8;
-        text-decoration: underline;
+        color: #cbd5e1;
+        font-size: 15px;
     }
 </style>
 @endpush
 
 @section('content')
-<div class="dish-page-wrapper">
+<div class="dish-page-wrapper data-table-container">
 
-    <!-- Top Breadcrumb -->
+    <!-- Breadcrumb -->
     <div class="dish-breadcrumb">
-        <span>Meals & Nutrition</span>
+        <a href="{{ route('nutritionPanel.dashboard') }}">Dashboard</a>
+        <span class="crumb-sep">/</span>
+        <span>Meals &amp; Nutrition</span>
         <span class="crumb-sep">/</span>
         <span class="crumb-active">Dish Types</span>
     </div>
 
-    <!-- Header Section -->
+    <!-- Header -->
     <div class="dish-header-section">
         <div>
             <h1 class="dish-title">Dish types</h1>
             <p class="dish-subtitle">Create and organize dish categories that members can browse in the mobile app.</p>
         </div>
 
-        <div class="dish-header-actions">
-            <button type="button" class="btn btn-catalogue-settings">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <line x1="4" y1="21" x2="4" y2="14"></line>
-                    <line x1="4" y1="10" x2="4" y2="3"></line>
-                    <line x1="12" y1="21" x2="12" y2="12"></line>
-                    <line x1="12" y1="8" x2="12" y2="3"></line>
-                    <line x1="20" y1="21" x2="20" y2="16"></line>
-                    <line x1="20" y1="12" x2="20" y2="3"></line>
-                    <line x1="1" y1="14" x2="7" y2="14"></line>
-                    <line x1="9" y1="8" x2="15" y2="8"></line>
-                    <line x1="17" y1="16" x2="23" y2="16"></line>
-                </svg>
-                <span>App catalogue settings</span>
-            </button>
-
-            <a href="{{ route('nutritionPanel.dish-types.create') }}" class="btn btn-add-dish">
-                <i class="fa fa-plus"></i>
-                <span>Add dish type</span>
-            </a>
-        </div>
+        <a href="{{ route('nutritionPanel.dish-types.create') }}" class="btn btn-add-dish">
+            <i class="fa fa-plus"></i>
+            <span>Add dish type</span>
+        </a>
     </div>
 
-    <!-- KPI / Stats Card -->
-    <div class="dish-stats-card">
-        <!-- Metric 1: Total dish types -->
-        <div class="stat-item">
+    <!-- KPI Cards -->
+    <div class="dish-stats-grid">
+        <div class="dish-stat-card">
             <div class="stat-icon-circle stat-icon-blue">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M18 8h1a4 4 0 0 1 0 8h-1"></path>
                     <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>
-                    <line x1="6" y1="1" x2="6" y2="4"></line>
-                    <line x1="10" y1="1" x2="10" y2="4"></line>
-                    <line x1="14" y1="1" x2="14" y2="4"></line>
+                    <line x1="6" y1="2" x2="6" y2="4"></line>
+                    <line x1="10" y1="2" x2="10" y2="4"></line>
+                    <line x1="14" y1="2" x2="14" y2="4"></line>
                 </svg>
             </div>
             <div>
@@ -821,11 +714,8 @@
             </div>
         </div>
 
-        <div class="stat-divider d-none d-md-block"></div>
-
-        <!-- Metric 2: Published to app -->
-        <div class="stat-item">
-            <div class="stat-icon-circle stat-icon-blue">
+        <div class="dish-stat-card">
+            <div class="stat-icon-circle stat-icon-green">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
                     <polyline points="9 11 12 14 16 9"></polyline>
@@ -837,30 +727,8 @@
             </div>
         </div>
 
-        <div class="stat-divider d-none d-md-block"></div>
-
-        <!-- Metric 3: Drafts -->
-        <div class="stat-item">
-            <div class="stat-icon-circle stat-icon-orange">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                    <polyline points="14 2 14 8 20 8"></polyline>
-                    <line x1="16" y1="13" x2="8" y2="13"></line>
-                    <line x1="16" y1="17" x2="8" y2="17"></line>
-                    <polyline points="10 9 9 9 8 9"></polyline>
-                </svg>
-            </div>
-            <div>
-                <div class="stat-number" id="metricDrafts">{{ $draftDishTypes ?? 0 }}</div>
-                <div class="stat-label">Drafts</div>
-            </div>
-        </div>
-
-        <div class="stat-divider d-none d-md-block"></div>
-
-        <!-- Metric 4: Hidden -->
-        <div class="stat-item">
-            <div class="stat-icon-circle stat-icon-red">
+        <div class="dish-stat-card">
+            <div class="stat-icon-circle stat-icon-amber">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
                     <line x1="1" y1="1" x2="23" y2="23"></line>
@@ -872,185 +740,140 @@
             </div>
         </div>
 
-        <div class="stat-divider d-none d-lg-block"></div>
-
-        <!-- Metric 5: Member app synced -->
-        <div class="stat-sync-box">
+        <div class="dish-stat-card dish-stat-sync">
             <span class="badge-sync-pill">
                 <span class="sync-dot-pulse"></span>
                 Member app synced
             </span>
-            <div class="sync-subtext">Active dish types are available to members.</div>
+            <div class="sync-subtext">Published dish types appear live in the app recipe list.</div>
         </div>
     </div>
 
-    <!-- Main Card: Dish Type Catalogue -->
+    <!-- Main Catalogue Card -->
     <div class="dish-catalogue-card">
-        <!-- Title bar -->
         <div class="catalogue-title-bar">
-            <span class="title-accent-pill"></span>
-            <h2 class="catalogue-heading">Dish type catalogue</h2>
+            <div>
+                <div class="catalogue-heading-wrap">
+                    <span class="title-accent-pill"></span>
+                    <h2 class="catalogue-heading">Dish type catalogue</h2>
+                </div>
+                <p class="catalogue-subheading">Manage category names, app visibility and display order.</p>
+            </div>
+            <span class="table-count-pill"><span id="tableDishCount">{{ $totalDishTypes ?? 0 }}</span> dish types</span>
         </div>
-        <p class="catalogue-subheading">Manage category names, app visibility and display order.</p>
 
-        <!-- Search & Filter Row -->
-        <div class="row g-3 catalogue-filters-row">
-            <div class="col-lg-5 col-md-12">
+        <!-- Unified Filter & Bulk Action Toolbar -->
+        <div class="catalogue-toolbar">
+            <div class="toolbar-left">
                 <div class="filter-search-wrap">
                     <i class="fa fa-search filter-search-icon"></i>
-                    <input type="text" id="customSearchInput" class="form-control filter-search-input" placeholder="Search dish types..." autocomplete="off" style="padding-left: 42px !important;">
+                    <input type="text" id="customSearchInput" placeholder="Search dish types..." autocomplete="off">
                 </div>
-            </div>
 
-            <div class="col-lg-2 col-md-4 col-6">
-                <select id="filterVisibility" class="form-select filter-select">
-                    <option value="all">All visibility</option>
-                    <option value="1">Published to app</option>
-                    <option value="0">Hidden</option>
-                </select>
-            </div>
-
-            <div class="col-lg-2 col-md-4 col-6">
                 <select id="filterStatus" class="form-select filter-select">
                     <option value="all">All statuses</option>
-                    <option value="1">Active</option>
-                    <option value="0">Inactive</option>
+                    <option value="1">Published / Active</option>
+                    <option value="0">Hidden / Inactive</option>
                 </select>
-            </div>
 
-            <div class="col-lg-3 col-md-4 col-12">
-                <button type="button" class="btn btn-more-filters">
-                    <span><i class="fa fa-filter me-2 text-primary"></i> More filters</span>
-                    <i class="fa fa-chevron-down text-muted"></i>
-                </button>
-            </div>
-        </div>
-
-        <!-- Sub-toolbar Actions Row -->
-        <div class="catalogue-actions-row">
-            <div class="catalogue-actions-left">
-                <span class="table-count-text"><span id="tableDishCount">{{ $totalDishTypes ?? 0 }}</span> dish types</span>
-                <select id="customPageLength" class="form-select page-len-select">
+                <select id="customPageLength" class="form-select filter-select" style="min-width: 120px;">
                     <option value="20" selected>20 per page</option>
                     <option value="50">50 per page</option>
                     <option value="100">100 per page</option>
                 </select>
+
+                <button type="button" id="resetFiltersBtn" class="btn-reset-filters" title="Reset filters">
+                    <i class="fa fa-undo"></i>
+                    <span>Reset</span>
+                </button>
             </div>
 
-            <div class="catalogue-actions-right">
-                <button type="button" class="btn btn-action-tool btn-order-update update-order">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <polyline points="17 1 21 5 17 9"></polyline>
-                        <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
-                        <polyline points="7 23 3 19 7 15"></polyline>
-                        <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
-                    </svg>
+            <div class="toolbar-right">
+                <span class="selected-count-tag" id="selectedCountTag">0 selected</span>
+
+                <button type="button" class="btn-action-tool btn-order-update update-order">
+                    <i class="fa fa-sort-numeric-asc"></i>
                     <span>Update order</span>
                 </button>
 
-                <button type="button" class="btn btn-action-tool btn-status-change change-status" disabled>
-                    <i class="fa fa-refresh"></i>
-                    <span>Change status</span>
+                <button type="button" class="btn-action-tool btn-status-change change-status" disabled>
+                    <i class="fa fa-exchange"></i>
+                    <span>Toggle status</span>
                 </button>
 
-                <button type="button" class="btn btn-action-tool btn-tool-delete dt-delete" disabled>
+                <button type="button" class="btn-action-tool btn-tool-delete dt-delete" disabled>
                     <i class="fa fa-trash-o"></i>
                     <span>Delete</span>
                 </button>
             </div>
         </div>
 
-        <!-- Table Container -->
-        <div class="table-responsive data-table-container">
-            <table id="dataTable" class="table table-hover"
-                data-url="{{ route('nutritionPanel.dish-types.getDishTypes') }}"
-                data-change-status-url="{{ route('nutritionPanel.dish-types.changeStatus') }}"
-                data-destroy-url="{{ route('nutritionPanel.dish-types.destroy') }}"
-                data-update-order-url="{{ route('nutritionPanel.dish-types.updateOrder') }}">
-                <thead>
-                    <tr>
-                        <th class="checkbox-column"> # </th>
-                        <th>Dish type name</th>
-                        <th>App visibility</th>
-                        <th>Order</th>
-                        <th>Status</th>
-                        <th class="text-end">Action</th>
-                    </tr>
-                </thead>
-            </table>
+        <!-- Table -->
+        <table id="dataTable" class="table table-hover"
+            data-url="{{ route('nutritionPanel.dish-types.getDishTypes') }}"
+            data-change-status-url="{{ route('nutritionPanel.dish-types.changeStatus') }}"
+            data-destroy-url="{{ route('nutritionPanel.dish-types.destroy') }}"
+            data-update-order-url="{{ route('nutritionPanel.dish-types.updateOrder') }}">
+            <thead>
+                <tr>
+                    <th class="checkbox-column" style="width: 44px;">#</th>
+                    <th>Dish type name</th>
+                    <th style="width: 140px;">App visibility</th>
+                    <th style="width: 100px;">Order</th>
+                    <th style="width: 120px;">Status</th>
+                    <th class="text-end" style="width: 170px;">Action</th>
+                </tr>
+            </thead>
+        </table>
 
-            <!-- Empty State Illustration -->
-            <div class="custom-empty-state-wrap">
-                <div class="empty-illustration-badge">
-                    <span class="empty-sparkle-1"><i class="fa fa-sparkles">&#10022;</i></span>
-                    <span class="empty-sparkle-2"><i class="fa fa-star">&#9733;</i></span>
-                    
-                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M18 8h1a4 4 0 0 1 0 8h-1"></path>
-                        <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>
-                    </svg>
-                    
-                    <div class="empty-badge-check">
-                        <i class="fa fa-check"></i>
-                    </div>
-                </div>
-                <h3 class="empty-title">No dish types added yet</h3>
-                <p class="empty-desc">Create your first dish category and publish it so members can browse it in the app.</p>
-                <a href="{{ route('nutritionPanel.dish-types.create') }}" class="btn btn-empty-add">
-                    <i class="fa fa-plus"></i>
-                    <span>Add dish type</span>
-                </a>
+        <!-- Empty State -->
+        <div class="custom-empty-state-wrap" id="dishEmptyState">
+            <div class="empty-illustration-badge">
+                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#3b46f1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18 8h1a4 4 0 0 1 0 8h-1"></path>
+                    <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>
+                    <line x1="6" y1="2" x2="6" y2="4"></line>
+                    <line x1="10" y1="2" x2="10" y2="4"></line>
+                    <line x1="14" y1="2" x2="14" y2="4"></line>
+                </svg>
             </div>
+            <h3 class="empty-title">No dish types found</h3>
+            <p class="empty-desc">Create your first dish category or adjust your search/filter to view existing categories.</p>
+            <a href="{{ route('nutritionPanel.dish-types.create') }}" class="btn btn-add-dish">
+                <i class="fa fa-plus"></i>
+                <span>Add dish type</span>
+            </a>
         </div>
     </div>
 
-    <!-- Bottom Workflow Card: From admin catalogue to member app -->
+    <!-- Compact Workflow Guide -->
     <div class="dish-workflow-card">
-        <div class="workflow-left">
-            <div class="workflow-title-bar">
+        <div>
+            <div class="catalogue-heading-wrap">
                 <span class="title-accent-pill"></span>
-                <h4 class="workflow-title">From admin catalogue to member app</h4>
+                <h4 class="catalogue-heading" style="font-size: 14.5px;">Quick workflow</h4>
             </div>
             <div class="workflow-steps-wrap">
-                <!-- Step 1 -->
                 <div class="workflow-step">
-                    <div class="step-icon-bubble">
-                        <i class="fa fa-file-text-o"></i>
-                    </div>
-                    <span class="step-number">1</span>
+                    <span class="step-icon-bubble">1</span>
                     <span class="step-text">Create dish type</span>
                 </div>
-
                 <span class="step-arrow-icon">&rarr;</span>
-
-                <!-- Step 2 -->
                 <div class="workflow-step">
-                    <div class="step-icon-bubble">
-                        <i class="fa fa-cog"></i>
-                    </div>
-                    <span class="step-number">2</span>
-                    <span class="step-text">Set visibility and order</span>
+                    <span class="step-icon-bubble">2</span>
+                    <span class="step-text">Set display order</span>
                 </div>
-
                 <span class="step-arrow-icon">&rarr;</span>
-
-                <!-- Step 3 -->
                 <div class="workflow-step">
-                    <div class="step-icon-bubble">
-                        <i class="fa fa-paper-plane-o"></i>
-                    </div>
-                    <span class="step-number">3</span>
+                    <span class="step-icon-bubble">3</span>
                     <span class="step-text">Publish to members</span>
                 </div>
             </div>
         </div>
-
-        <div>
-            <a href="{{ route('nutritionPanel.dish-types.create') }}" class="link-workflow-settings">
-                <span>Manage catalogue settings</span>
-                <i class="fa fa-arrow-right"></i>
-            </a>
-        </div>
+        <a href="{{ route('nutritionPanel.custom-dishes.index') }}" class="btn btn-status-change btn-action-tool" style="text-decoration: none;">
+            <span>Go to Custom Dishes</span>
+            <i class="fa fa-arrow-right"></i>
+        </a>
     </div>
 
 </div>
@@ -1058,9 +881,6 @@
 
 @push('scripts')
 <script src="{{ asset('admin-assets/js/plugins/table/datatable/datatables.js') }}"></script>
-<script src="{{ asset('admin-assets/js/plugins/table/datatable/button-ext/dataTables.buttons.min.js') }}"></script>
-<script src="{{ asset('admin-assets/js/plugins/table/datatable/button-ext/jszip.min.js') }}"></script>
-<script src="{{ asset('admin-assets/js/plugins/table/datatable/button-ext/buttons.html5.min.js') }}"></script>
 <script src="{{ asset('admin-assets/js/components.js') }}"></script>
-<script src="{{ asset('admin-assets/js/dish-types/view.js') }}"></script>
+<script src="{{ asset('admin-assets/js/dish-types/view.js') }}?v={{ file_exists(public_path('admin-assets/js/dish-types/view.js')) ? filemtime(public_path('admin-assets/js/dish-types/view.js')) : time() }}"></script>
 @endpush

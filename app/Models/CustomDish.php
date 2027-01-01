@@ -50,56 +50,65 @@ class CustomDish extends Model
     }
 
     // Get Custom dishes list records
-    public function scopeGetCustomDishes($model, $limit = null, $offset = null, $search = null, $filter = array(), $sort = array())
+    public function scopeGetCustomDishes($model, $limit = null, $offset = 0, $search = null, $filter = array(), $sort = array())
     {
-        // Get user
         $authUser = auth()->user();
-        //----------
 
-        $customDishes = CustomDish::select('custom_dishes.id', 'custom_dishes.dish_type_id', 'custom_dishes.name', 'custom_dishes.description', 'custom_dishes.order', 'custom_dishes.status', 'custom_dishes.created_at')->where('created_by', $authUser['id']);
-        
-        $customDishes = $customDishes->with('dish_type', function($qry) use($search, $filter, $sort){
-            $qry->select('id', 'name');
-        });
+        $customDishes = CustomDish::select(
+            'custom_dishes.id',
+            'custom_dishes.dish_type_id',
+            'custom_dishes.name',
+            'custom_dishes.image',
+            'custom_dishes.description',
+            'custom_dishes.order',
+            'custom_dishes.status',
+            'custom_dishes.created_at'
+        )
+            ->leftJoin('dish_types', 'dish_types.id', '=', 'custom_dishes.dish_type_id')
+            ->where('custom_dishes.created_by', $authUser->id)
+            ->with(['dish_type' => function ($qry) {
+                $qry->select('id', 'name');
+            }]);
 
-        // Table list Search conditions
-        if(!(empty($search)))
-        {
-            $customDishes->leftJoin('dish_types', function($join){
-                $join->on('dish_types.id', '=', 'custom_dishes.dish_type_id');
+        // Status filter
+        if (isset($filter['status']) && $filter['status'] !== '' && $filter['status'] !== 'all') {
+            $customDishes->where('custom_dishes.status', (int) $filter['status']);
+        }
+
+        // Dish Type filter
+        if (!empty($filter['dish_type_id']) && $filter['dish_type_id'] !== 'all') {
+            $customDishes->where('custom_dishes.dish_type_id', (int) $filter['dish_type_id']);
+        }
+
+        // Parameterized search condition (prevents SQL injection & ambiguous columns)
+        if (!empty($search)) {
+            $searchTerm = '%' . mb_strtolower(trim($search)) . '%';
+            $customDishes->where(function ($q) use ($searchTerm) {
+                $q->whereRaw('LOWER(custom_dishes.name) LIKE ?', [$searchTerm])
+                    ->orWhereRaw('LOWER(dish_types.name) LIKE ?', [$searchTerm]);
             });
-
-            $search = strtolower($search);
-            $customDishes = $customDishes->whereRaw('(lower(custom_dishes.name) LIKE \'%'.$search.'%\' OR lower(dish_types.name) like \'%'.$search.'%\'  )');
         }
-        
-        // Table columns sort conditions
-        if(!(empty($sort)) && $sort['column'] > 0)
-        {
-            $arr_fields = array("", "", "name", "description", 'order', "status", "");
-            for($field = 0; $field < count($arr_fields); $field++)
-            {
-                if($sort['column'] == $field && $arr_fields[$field] != "")
-                {
-                    $customDishes = $customDishes->orderBy($arr_fields[$field], $sort['dir']);
-                }
+
+        // Table columns sort conditions (0: checkbox, 1: dish_type, 2: name, 3: description, 4: order, 5: status, 6: action)
+        if (!empty($sort) && isset($sort['column'])) {
+            $arr_fields = array('', 'dish_types.name', 'custom_dishes.name', 'custom_dishes.description', 'custom_dishes.order', 'custom_dishes.status', '');
+            $colIndex = (int) $sort['column'];
+            $dir = strtolower($sort['dir'] ?? 'desc') === 'asc' ? 'ASC' : 'DESC';
+
+            if (isset($arr_fields[$colIndex]) && $arr_fields[$colIndex] !== '') {
+                $customDishes->orderBy($arr_fields[$colIndex], $dir)->orderBy('custom_dishes.id', 'DESC');
+            } else {
+                $customDishes->orderBy('custom_dishes.order', 'ASC')->orderBy('custom_dishes.id', 'DESC');
             }
-        }
-        else
-        {
-            $customDishes = $customDishes->orderBy('id', 'DESC');
+        } else {
+            $customDishes->orderBy('custom_dishes.order', 'ASC')->orderBy('custom_dishes.id', 'DESC');
         }
 
-        // Set final limit and records
-        if(!empty($limit))
-        {
-            $customDishes = $customDishes->skip($offset)->take($limit);
-            return $customDishes->get();
+        if (!empty($limit)) {
+            return $customDishes->skip(max(0, (int) $offset))->take(max(1, (int) $limit))->get();
         }
-        else
-        {
-            return $customDishes->get()->count();
-        }
+
+        return $customDishes->count();
     }
 }
 

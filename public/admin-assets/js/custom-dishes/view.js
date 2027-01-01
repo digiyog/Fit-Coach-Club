@@ -1,505 +1,444 @@
-var CustomDish = (function() {
-    // Array holding selected row IDs
+var CustomDish = (function () {
     var rows_selected = [];
-    var data_table;
+    var data_table = null;
+    var searchTimer = null;
+
+    function getCsrfToken() {
+        return $('meta[name="csrf-token"]').attr('content') || '';
+    }
+
+    function updateBulkUI() {
+        var count = rows_selected.length;
+        var hasSelection = count > 0;
+        $('.change-status').prop('disabled', !hasSelection);
+        $('.dt-delete').prop('disabled', !hasSelection);
+
+        var $tag = $('#selectedCountTag');
+        if (hasSelection) {
+            $tag.text(count + ' selected').show();
+        } else {
+            $tag.hide();
+        }
+    }
+
+    function updateStats(stats) {
+        if (!stats) {
+            return;
+        }
+        if (stats.total !== undefined) {
+            $('#metricTotal').text(stats.total);
+        }
+        if (stats.active !== undefined) {
+            $('#metricActive').text(stats.active);
+        }
+        if (stats.inactive !== undefined) {
+            $('#metricInactive').text(stats.inactive);
+        }
+    }
+
+    function notifyError(message) {
+        if (typeof App !== 'undefined' && App.showNotification) {
+            App.showNotification({
+                _status: false,
+                _message: message || 'Something went wrong. Please try again.',
+                _type: 'error'
+            });
+        }
+    }
+
+    function confirmDelete(ids, $dataTable) {
+        if (!ids.length) {
+            return;
+        }
+
+        iziToast.question({
+            timeout: 20000,
+            close: false,
+            overlay: true,
+            displayMode: 'once',
+            color: 'yellow',
+            id: 'custom-dish-delete-confirm',
+            zindex: 99999,
+            title: 'Confirm Delete',
+            message: 'Are you sure you want to delete ' + (ids.length === 1 ? 'this custom dish' : ids.length + ' custom dishes') + '?',
+            position: 'center',
+            progressBar: false,
+            buttons: [
+                [
+                    '<button><b>YES</b></button>',
+                    function (instance, toast) {
+                        $.ajax({
+                            type: 'DELETE',
+                            url: $dataTable.data('destroy-url'),
+                            headers: { 'X-CSRF-TOKEN': getCsrfToken() },
+                            data: { ids: ids },
+                            beforeSend: function () {
+                                $('.dt-delete, .change-status').prop('disabled', true);
+                            },
+                            success: function (response) {
+                                App.showNotification(response);
+                                rows_selected = [];
+                                updateBulkUI();
+                                data_table.ajax.reload(null, false);
+                            },
+                            error: function () {
+                                notifyError('Unable to delete custom dish(es). Please try again.');
+                                updateBulkUI();
+                            }
+                        });
+                        instance.hide({ transitionOut: 'fadeOut' }, toast, 'button');
+                    },
+                    true
+                ],
+                [
+                    '<button>NO</button>',
+                    function (instance, toast) {
+                        instance.hide({ transitionOut: 'fadeOut' }, toast, 'button');
+                    }
+                ]
+            ]
+        });
+    }
+
+    function toggleStatusRequest(ids, $dataTable) {
+        if (!ids.length) {
+            return;
+        }
+
+        $.ajax({
+            type: 'POST',
+            url: $dataTable.data('change-status-url'),
+            headers: { 'X-CSRF-TOKEN': getCsrfToken() },
+            data: { ids: ids },
+            beforeSend: function () {
+                $('.change-status, .dt-delete').prop('disabled', true);
+            },
+            success: function (response) {
+                App.showNotification(response);
+                rows_selected = [];
+                updateBulkUI();
+                data_table.ajax.reload(null, false);
+            },
+            error: function () {
+                notifyError('Unable to change status. Please try again.');
+                updateBulkUI();
+            }
+        });
+    }
+
     return {
-        /**
-         * Initialization.
-         */
-        init: function() {
+        init: function () {
             CustomDish.getCustomDishes();
-            CustomDish.changeStatus();
-            CustomDish.destroyRecord();
-            CustomDish.updateOrder();
-            CustomDish.initializeComponents();
+            CustomDish.bindBulkActions();
+            CustomDish.bindRowActions();
+            CustomDish.bindFilters();
             CustomDish.viewDescription();
         },
 
-        /**
-         * Initialize components.
-         */
-        initializeComponents: function() {
-            // Initialize Components
-        },
+        updateDataTableSelectAllCtrl: function (table) {
+            var $table = $(table.table().node());
+            var $chkboxAll = $table.find('tbody input.child-chk');
+            var $chkboxChecked = $table.find('tbody input.child-chk:checked');
+            var chkboxSelectAll = $table.find('thead input[name="select_all"]').get(0);
 
-        /**
-         * Updates "Select all" control in a data table
-         */
-        updateDataTableSelectAllCtrl: function(table) {
-            var $table = table.table().node();
-            var $chkbox_all = $('tbody input[type="checkbox"]', $table);
-            var $chkbox_checked = $(
-                'tbody input[type="checkbox"]:checked',
-                $table
-            );
-            var chkbox_select_all = $(
-                'thead input[name="select_all"]',
-                $table
-            ).get(0);
+            if (!chkboxSelectAll) {
+                return;
+            }
 
-            // If none of the checkboxes are checked
-            if ($chkbox_checked.length === 0) {
-                chkbox_select_all.checked = false;
-
-                if ("indeterminate" in chkbox_select_all) {
-                    chkbox_select_all.indeterminate = false;
+            if ($chkboxChecked.length === 0) {
+                chkboxSelectAll.checked = false;
+                if ('indeterminate' in chkboxSelectAll) {
+                    chkboxSelectAll.indeterminate = false;
                 }
-
-                // If all of the checkboxes are checked
-            } else if ($chkbox_checked.length === $chkbox_all.length) {
-                chkbox_select_all.checked = true;
-
-                if ("indeterminate" in chkbox_select_all) {
-                    chkbox_select_all.indeterminate = false;
+            } else if ($chkboxChecked.length === $chkboxAll.length) {
+                chkboxSelectAll.checked = true;
+                if ('indeterminate' in chkboxSelectAll) {
+                    chkboxSelectAll.indeterminate = false;
                 }
-
-                // If some of the checkboxes are checked
             } else {
-                chkbox_select_all.checked = true;
-                if ("indeterminate" in chkbox_select_all) {
-                    chkbox_select_all.indeterminate = true;
+                chkboxSelectAll.checked = true;
+                if ('indeterminate' in chkboxSelectAll) {
+                    chkboxSelectAll.indeterminate = true;
                 }
             }
         },
 
-        /**
-         * Get Custom Dishes list.
-         */
-        getCustomDishes: function() {
-            var $dataTable = $("#dataTable");
+        getCustomDishes: function () {
+            var $dataTable = $('#dataTable');
 
-            data_table = table = $dataTable.DataTable({
-                initComplete: function() {
-                    if (data_table.row().count() == 0) {
-                        data_table
-                            .buttons(".buttons-excel")
-                            .nodes()
-                            .css("display", "none");
-                    } else {
-                        data_table
-                            .buttons(".buttons-excel")
-                            .nodes()
-                            .css("display", "block");
+            data_table = $dataTable.DataTable({
+                headerCallback: function (thead) {
+                    var cell = thead.getElementsByTagName('th')[0];
+                    if (cell) {
+                        cell.innerHTML =
+                            '<label class="new-control new-checkbox checkbox-outline-primary m-auto">' +
+                            '<input type="checkbox" name="select_all" class="new-control-input chk-parent" id="custom-dish-select-all">' +
+                            '<span class="new-control-indicator"></span><span style="visibility:hidden">c</span>' +
+                            '</label>';
                     }
-                    $(".dt-buttons").addClass("btn-toolbar");
-                    $(".current-page-button").addClass(
-                        "btn btn-icon btn-rounded btn-primary btn-outline"
-                    );
-                    $(".current-page-button").attr(
-                        "title",
-                        "Export Current Page"
-                    );
-                    $(".current-page-button").html(
-                        '<i title="Export Excel" class="fa fa-file-text"/> &nbsp; Export Current Page'
-                    );
-
-                    $(".all-page-button").addClass(
-                        "btn btn-icon btn-rounded btn-primary btn-outline"
-                    );
-                    $(".all-page-button").attr("title", "Export All");
-                    $(".all-page-button").html(
-                        '<i title="Export Excel" class="fa fa-file-text"/> &nbsp; Export All'
-                    );
-
-                    $('.btn-toolbar').append(
-                        '<button type="button" title="Order Update" class="btn btn-icon btn-rounded btn-primary btn-outline update-order"> &nbsp; Order Update </button> '
-                    );
-
-                    $('.btn-toolbar').append(
-                        '<button type="button" title="Change Status" class="btn btn-icon btn-rounded btn-primary btn-outline change-status" disabled> <i class="fa fa-exchange" aria-hidden="true"></i> &nbsp; Change Status </button> '
-                    );
-
-                    $('.btn-toolbar').append(
-                        '<button type="button" title="Delete" class="btn btn-icon btn-rounded btn-primary btn-outline dt-delete" disabled> <i class="fa fa-trash" aria-hidden="true"></i> &nbsp; Delete </button> '
-                    );
-                },
-                headerCallback: function(e, a, t, n, s) {
-                    e.getElementsByTagName("th")[0].innerHTML =
-                            '<label class="new-control new-checkbox checkbox-outline-primary m-auto">\n<input type="checkbox" name="select_all" class="new-control-input chk-parent select-customers-primary" id="customer-all-info">\n<span class="new-control-indicator"></span><span style="visibility:hidden">c</span>\n</label>';
                 },
                 columnDefs: [
                     {
                         targets: 0,
-                        width: "30px",
-                        className: "",
-                        orderable: !1,
-                        visible: true,
-                        render: function(e, a, t, n) {
-                            return '<label class="new-control new-checkbox checkbox-outline-primary  m-auto">\n<input type="checkbox" class="new-control-input child-chk select-customers-primary" id="customer-all-info">\n<span class="new-control-indicator"></span><span style="visibility:hidden">c</span>\n</label>';
+                        width: '44px',
+                        orderable: false,
+                        searchable: false,
+                        render: function (data, type, row) {
+                            var id = row.id;
+                            return '<label class="new-control new-checkbox checkbox-outline-primary m-auto">' +
+                                '<input type="checkbox" class="new-control-input child-chk" id="custom-dish-chk-' + id + '" value="' + id + '">' +
+                                '<span class="new-control-indicator"></span><span style="visibility:hidden">c</span>' +
+                                '</label>';
                         }
-                    }
+                    },
+                    { targets: 3, orderable: false, searchable: false },
+                    { targets: 6, orderable: false, searchable: false, className: 'text-end' }
                 ],
-                buttons: {
-                    buttons: [
-                        // {
-                        //     extend: "excel",
-                        //     className: "current-page-button",
-                        //     exportOptions: {
-                        //         modifier: {
-                        //             page: "current",
-                        //             search: "none"
-                        //         },
-                        //         columns: [1, 2]
-                        //     }
-                        // },
-                        // {
-                        //     extend: "excel",
-                        //     className: "all-page-button",
-                        //     exportOptions: {
-                        //         modifier: {
-                        //             page: "all",
-                        //             search: "none"
-                        //         },
-                        //         columns: [1, 2, 3, 4]
-                        //     }
-                        // }
-                    ]
-                },
                 oLanguage: {
                     oPaginate: {
-                        sPrevious:
-                            '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-arrow-left"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>',
-                        sNext:
-                            '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-arrow-right"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>'
+                        sPrevious: '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>',
+                        sNext: '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>'
                     },
-                    sInfo: "Showing records _START_ to _END_ of _TOTAL_",
-                    sSearch: '<i data-feather="search"></i>',
-                    sSearchPlaceholder: "Search...",
-                    sLengthMenu: "Results :  _MENU_"
+                    sInfo: 'Showing _START_ to _END_ of _TOTAL_ dishes',
+                    sInfoEmpty: 'Showing 0 dishes'
                 },
                 processing: true,
                 serverSide: true,
-                lengthMenu: [
-                    [20, 50, 75, 100],
-                    [20, 50, 75, 100]
-                ],
+                order: [[4, 'asc']],
+                lengthMenu: [[20, 50, 100], [20, 50, 100]],
                 pageLength: 20,
-                dom:
-                    '<"row"<"col-md-12"<"row"<"col-md-6"lf> <"col-md-6"B> > ><"col-md-12"rt> <"col-md-12"<"row"<"col-md-5"i><"col-md-7"p>>> >',
+                dom: '<"dish-table-scroll"rt><"dish-dt-footer"ip>',
                 ajax: {
-                    url: $dataTable.data("url"),
-                    data: function(d) {
+                    url: $dataTable.data('url'),
+                    data: function (d) {
+                        d.status = $('#filterStatus').val() || 'all';
+                        d.dish_type_id = $('#filterDishType').val() || 'all';
+                    },
+                    dataSrc: function (json) {
+                        if (json && json.stats) {
+                            updateStats(json.stats);
+                        }
+                        return (json && json.aaData) ? json.aaData : [];
+                    },
+                    error: function () {
+                        notifyError('Failed to load custom dishes.');
                     }
                 },
                 columns: [
-                    {
-                        data: null,
-                        name: "",
-                        searchable: false,
-                        sortable: false
-                    },
-                    { data: "dish_type", name: "dish_type" },
-                    { data: "name", name: "name" },
-                    { data: "description", name: "description", width:150 },
-                    { data: "order", name: "order" , width:80  },
-                    { data: "status", name: "status" , width:80 },
-                    {
-                        data: "action",
-                        name: "action",
-                        searchable: false,
-                        sortable: false,
-                        width:50,
-                    }
+                    { data: null, name: 'checkbox', searchable: false, sortable: false },
+                    { data: 'dish_type', name: 'dish_type', width: '160px' },
+                    { data: 'name', name: 'name' },
+                    { data: 'description', name: 'description', width: '130px', searchable: false, sortable: false },
+                    { data: 'order', name: 'order', width: '100px' },
+                    { data: 'status', name: 'status', width: '115px' },
+                    { data: 'action', name: 'action', searchable: false, sortable: false, width: '170px', className: 'text-end' }
                 ],
-                rowCallback: function(row, data, dataIndex) {
-                    // Get row ID
-                    var rowId = data[0];
-
-                    // If row ID is in the list of selected row IDs
+                rowCallback: function (row, data) {
+                    var rowId = parseInt(data.id, 10);
                     if ($.inArray(rowId, rows_selected) !== -1) {
-                        $(row)
-                            .find('input[type="checkbox"]')
-                            .prop("checked", true);
-                        $(row).addClass("selected");
+                        $(row).find('input.child-chk').prop('checked', true);
+                        $(row).addClass('selected');
                     }
                 }
             });
 
-            // Apply filter
-            // $(".apply-filter").on("click", function(e) {
-            //     data_table.ajax.reload();
-            //     e.preventDefault();
-            // });
-            //-------------
+            // Row checkbox toggle
+            $dataTable.find('tbody').on('click', 'input.child-chk', function (e) {
+                var $row = $(this).closest('tr');
+                var data = data_table.row($row).data();
+                if (!data) {
+                    return;
+                }
+                var rowId = parseInt(data.id, 10);
+                var index = $.inArray(rowId, rows_selected);
 
-            // Clear filter
-            // $(".clear-filter").on("click", function(e) {
-            //     $(".agency-filter-form")[0].reset();
-            //     $source = $(".agency-filter-form");
-            //     $select = $source.find(".select-picker");
-            //     $select.selectpicker("refresh");
-            //     data_table.ajax.reload();
-            //     e.preventDefault();
-            // });
-            //-------------
-
-            // Handle click on checkbox
-            $dataTable
-                .find("tbody")
-                .on("click", 'input[type="checkbox"]', function(e) {
-                    var $row = $(this).closest("tr");
-                    // Get row data
-                    var data = table.row($row).data();
-
-                    // Get row ID
-                    var rowId = data;
-
-                    // Determine whether row ID is in the list of selected row IDs
-                    var index = $.inArray(rowId, rows_selected);
-
-                    // If checkbox is checked and row ID is not in list of selected row IDs
-                    if (this.checked && index === -1) {
-                        rows_selected.push(rowId);
-
-                        // Otherwise, if checkbox is not checked and row ID is in list of selected row IDs
-                    } else if (!this.checked && index !== -1) {
-                        rows_selected.splice(index, 1);
-                    }
-
-                    if (
-                        $dataTable.find('tbody input[type="checkbox"]:checked')
-                            .length > 0
-                    ) {
-                        $(".change-status").prop("disabled", false);
-                        $(".dt-delete").prop("disabled", false);
-                    } else {
-                        $(".change-status").prop("disabled", true);
-                        $(".dt-delete").prop("disabled", true);
-                    }
-
-                    if (this.checked) {
-                        $row.addClass("selected");
-                    } else {
-                        $row.removeClass("selected");
-                    }
-
-                    // Update state of "Select all" control
-                    CustomDish.updateDataTableSelectAllCtrl(table);
-
-                    // Prevent click event from propagating to parent
-                    e.stopPropagation();
-                });
-
-            // Handle click on "Select all" control
-            $dataTable
-                .find("thead")
-                .on("click", 'input[name="select_all"]', function(e) {
-                    if (this.checked) {
-                        $dataTable
-                            .find('tbody input[type="checkbox"]:not(:checked)')
-                            .trigger("click");
-                        $(".change-status").prop("disabled", false);
-                        $(".dt-delete").prop("disabled", false);
-                    } else {
-                        $dataTable
-                            .find('tbody input[type="checkbox"]:checked')
-                            .trigger("click");
-                        $(".change-status").prop("disabled", true);
-                        $(".dt-delete").prop("disabled", true);
-                    }
-
-                    // Prevent click event from propagating to parent
-                    e.stopPropagation();
-                });
-
-            // Handle table draw event
-            table.on("draw", function() {
-                // Update state of "Select all" control
-                CustomDish.updateDataTableSelectAllCtrl(table);
-
-                // Additional form validation methods
-                Components.additionalValidationMethods();
-               //----------
-            });
-
-            // multiCheck($dataTable);
-        },
-
-        /**
-         * Change status.
-         */
-        changeStatus: function() {
-            var $data_table_container = $(".data-table-container");
-            var $dataTable = $(".dataTable");
-
-            // Handle form submission event
-            $data_table_container.on("click", ".change-status", function() {
-                // Iterate over all selected checkboxes
-                var ids = [];
-                $.each(rows_selected, function(index, rowId) {
-                    ids.push(rowId.id);
-                });
-
-                $.ajax({
-                    type: "POST",
-                    url: $dataTable.data("change-status-url"),
-                    data: { ids: ids },
-                    beforeSend: function() {
-                        $(".change-status").prop("disabled", true);
-                        $(".dt-delete").prop("disabled", true);
-                    },
-                    success: function(response) {
-                        App.showNotification(response);
-                        data_table.ajax.reload(null, false);
-                        rows_selected = [];
-                    },
-                    error: function() {},
-                    complete: function() {
-                        $(".change-status").prop("disabled", true);
-                        $(".dt-delete").prop("disabled", true);
-                    }
-                });
-            });
-        },
-
-        /**
-         * Destroy record.
-         */
-        destroyRecord: function() {
-            var $data_table_container = $(".data-table-container");
-            var $dataTable = $(".dataTable");
-
-            // Handle form submission event
-            $data_table_container.on("click", ".dt-delete", function() {
-                // Iterate over all selected checkboxes
-                var ids = [];
-                $.each(rows_selected, function(index, rowId) {
-                    ids.push(rowId.id);
-                });
-
-                iziToast.question({
-                    timeout: 20000,
-                    close: false,
-                    overlay: true,
-                    displayMode: "once",
-                    color: "yellow",
-                    id: "question",
-                    zindex: 99999,
-                    title: "Hey!",
-                    message: "Are you sure to want to delete?",
-                    position: "center",
-                    progressBar: false,
-                    buttons: [
-                        [
-                            "<button><b>YES</b></button>",
-                            function(instance, toast) {
-
-                                $.ajax({
-                                    type: "DELETE",
-                                    url: $dataTable.data("destroy-url"),
-                                    data: { ids: ids },
-                                    beforeSend: function() {
-                                        $(".dt-delete").prop("disabled", true);
-                                        $(".change-status").prop("disabled", true);
-                                    },
-                                    success: function(response) {
-                                        App.showNotification(response);
-                                        data_table.ajax.reload(null, false);
-                                        rows_selected = [];
-                                    },
-                                    error: function() {},
-                                    complete: function() {
-                                        $(".dt-delete").prop("disabled", true);
-                                        $(".change-status").prop("disabled", true);
-                                    }
-                                });
-                                instance.hide(
-                                    { transitionOut: "fadeOut" },
-                                    toast,
-                                    "button"
-                                );
-                            },
-                            true
-                        ],
-                        [
-                            "<button>NO</button>",
-                            function(instance, toast) {
-                                instance.hide(
-                                    { transitionOut: "fadeOut" },
-                                    toast,
-                                    "button"
-                                );
-                            }
-                        ]
-                    ],
-                    onClosing: function(instance, toast, closedBy) {
-                        console.info("Closing | closedBy: " + closedBy);
-                    },
-                    onClosed: function(instance, toast, closedBy) {
-                        console.info("Closed | closedBy: " + closedBy);
-                    }
-                });
-            });
-        },
-
-        /**
-         * Update Order.
-         */
-        updateOrder: function() {
-            var $data_table_container = $(".data-table-container");
-            var $dataTable = $(".dataTable");
-
-            // Handle form submission event
-            $data_table_container.on("click", ".update-order", function() {
-                // $('.new-checkbox').click();
-                // Iterate over all selected checkboxes
-                // var ids = [];
-                // $.each(rows_selected, function(index, rowId) {
-                //     console.log(rowId);
-                //     ids.push(rowId.id);
-                // });
-                var ids = [];
-                $(".dataTable tbody tr").each(function(index, rowId) {
-                    var innerArray = [];
-                    var $row = $(this).closest("tr");
-                    var data = table.row($row).data();
-                    var rowId = data;
+                if (this.checked && index === -1) {
                     rows_selected.push(rowId);
-                    var customDishOrder = $('#custom_dish_order_'+rowId.id).val();
-                    innerArray.push(rowId.id, customDishOrder);
-                    ids.push(innerArray);
+                    $row.addClass('selected');
+                } else if (!this.checked && index !== -1) {
+                    rows_selected.splice(index, 1);
+                    $row.removeClass('selected');
+                }
+
+                updateBulkUI();
+                CustomDish.updateDataTableSelectAllCtrl(data_table);
+                e.stopPropagation();
+            });
+
+            // Select all toggle
+            $dataTable.on('click', 'thead input[name="select_all"]', function (e) {
+                var checked = this.checked;
+                $dataTable.find('tbody input.child-chk').each(function () {
+                    if (this.checked !== checked) {
+                        $(this).prop('checked', checked);
+                        var $row = $(this).closest('tr');
+                        var data = data_table.row($row).data();
+                        if (!data) {
+                            return;
+                        }
+                        var rowId = parseInt(data.id, 10);
+                        var index = $.inArray(rowId, rows_selected);
+                        if (checked && index === -1) {
+                            rows_selected.push(rowId);
+                            $row.addClass('selected');
+                        } else if (!checked && index !== -1) {
+                            rows_selected.splice(index, 1);
+                            $row.removeClass('selected');
+                        }
+                    }
                 });
+                updateBulkUI();
+                e.stopPropagation();
+            });
+
+            data_table.on('draw', function () {
+                CustomDish.updateDataTableSelectAllCtrl(data_table);
+                updateBulkUI();
+
+                if (typeof Components !== 'undefined' && Components.additionalValidationMethods) {
+                    Components.additionalValidationMethods();
+                }
+
+                var info = data_table.page.info();
+                $('#tableDishCount').text(info.recordsDisplay);
+
+                if (info.recordsDisplay === 0) {
+                    $('#dishEmptyState').show();
+                    $('.dish-table-scroll, .dish-dt-footer').hide();
+                } else {
+                    $('#dishEmptyState').hide();
+                    $('.dish-table-scroll, .dish-dt-footer').show();
+                }
+            });
+        },
+
+        bindFilters: function () {
+            $('#customSearchInput').on('keyup input', function () {
+                var value = this.value;
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(function () {
+                    data_table.search(value).draw();
+                }, 250);
+            });
+
+            $('#filterDishType, #filterStatus').on('change', function () {
+                rows_selected = [];
+                updateBulkUI();
+                data_table.ajax.reload();
+            });
+
+            $('#customPageLength').on('change', function () {
+                data_table.page.len(parseInt(this.value, 10)).draw();
+            });
+
+            $('#resetFiltersBtn').on('click', function () {
+                $('#customSearchInput').val('');
+                $('#filterDishType').val('all');
+                $('#filterStatus').val('all');
+                $('#customPageLength').val('20');
+                rows_selected = [];
+                updateBulkUI();
+                data_table.page.len(20).search('').draw();
+            });
+        },
+
+        bindBulkActions: function () {
+            var $container = $('.data-table-container');
+            var $dataTable = $('#dataTable');
+
+            $container.on('click', '.change-status', function () {
+                toggleStatusRequest(rows_selected.slice(), $dataTable);
+            });
+
+            $container.on('click', '.dt-delete', function () {
+                confirmDelete(rows_selected.slice(), $dataTable);
+            });
+
+            $container.on('click', '.update-order', function () {
+                var items = [];
+                $dataTable.find('tbody tr').each(function () {
+                    var data = data_table.row(this).data();
+                    if (!data || !data.id) {
+                        return;
+                    }
+                    var id = parseInt(data.id, 10);
+                    var orderVal = parseInt($('#custom_dish_order_' + id).val(), 10);
+                    items.push([id, isNaN(orderVal) || orderVal < 0 ? 0 : orderVal]);
+                });
+
+                if (!items.length) {
+                    notifyError('No custom dishes available to update order.');
+                    return;
+                }
+
+                var $btn = $(this);
                 $.ajax({
-                    type: "POST",
-                    url: $dataTable.data("update-order-url"),
-                    data: { ids: ids },
-                    beforeSend: function() {
-                        $(".update-order").prop("disabled", true);
+                    type: 'POST',
+                    url: $dataTable.data('update-order-url'),
+                    headers: { 'X-CSRF-TOKEN': getCsrfToken() },
+                    data: { ids: items },
+                    beforeSend: function () {
+                        $btn.prop('disabled', true);
                     },
-                    success: function(response) {
+                    success: function (response) {
                         App.showNotification(response);
                         data_table.ajax.reload(null, false);
-                        rows_selected = [];
                     },
-                    error: function() {},
-                    complete: function() {
-                        $(".update-order").prop("disabled", false);
+                    error: function () {
+                        notifyError('Unable to update order. Please try again.');
+                    },
+                    complete: function () {
+                        $btn.prop('disabled', false);
                     }
                 });
             });
         },
 
-        /**
-         * View Description.
-         */
-        viewDescription: function () {
-            var $source = $(".data-table-container");
-            $source.on("click", ".view-description", function () {
+        bindRowActions: function () {
+            var $container = $('.data-table-container');
+            var $dataTable = $('#dataTable');
 
-                var $this = $(this);
-                var $configuration_modal = $("#pageModal");
+            $container.on('click', '.single-status-toggle', function () {
+                var id = parseInt($(this).data('id'), 10);
+                if (id) {
+                    toggleStatusRequest([id], $dataTable);
+                }
+            });
 
-                $configuration_modal.modal("show");
-                $configuration_modal
-                    .find(".modal-content")
-                    .load($this.data("url"), "", function () {
-                    });
-                $configuration_modal.on("hidden.bs.modal", function () {
-                    App.resetModal($configuration_modal);
-                });
+            $container.on('click', '.single-delete', function () {
+                var id = parseInt($(this).data('id'), 10);
+                if (id) {
+                    confirmDelete([id], $dataTable);
+                }
             });
         },
+
+        viewDescription: function () {
+            var $container = $('.data-table-container');
+            var $modal = $('#pageModal');
+
+            // Bind reset handler once to avoid duplicate listeners
+            $modal.off('hidden.bs.modal.customDish').on('hidden.bs.modal.customDish', function () {
+                App.resetModal($modal);
+            });
+
+            $container.on('click', '.view-description', function () {
+                var url = $(this).data('url');
+                if (!url) {
+                    return;
+                }
+                $modal.modal('show');
+                $modal.find('.modal-content').load(url, function (response, status) {
+                    if (status === 'error') {
+                        notifyError('Unable to load description.');
+                        $modal.modal('hide');
+                    }
+                });
+            });
+        }
     };
 })();
 
-CustomDish.init();
+$(document).ready(function () {
+    CustomDish.init();
+});

@@ -66,7 +66,6 @@ class DishTypeController extends Controller
         $totalDishTypes = DishType::where('created_by', $authUser->id)->count();
         $publishedDishTypes = DishType::where('created_by', $authUser->id)->where('status', 1)->count();
         $hiddenDishTypes = DishType::where('created_by', $authUser->id)->where('status', 0)->count();
-        $draftDishTypes = 0;
 
         // View Data
         $this->viewData['breadcrumbFilter'] = $breadcrumb;
@@ -75,7 +74,6 @@ class DishTypeController extends Controller
         $this->viewData['totalDishTypes'] = $totalDishTypes;
         $this->viewData['publishedDishTypes'] = $publishedDishTypes;
         $this->viewData['hiddenDishTypes'] = $hiddenDishTypes;
-        $this->viewData['draftDishTypes'] = $draftDishTypes;
         
         return view('nutrition-panel.dish-types.index')->with($this->viewData);
     }
@@ -83,84 +81,79 @@ class DishTypeController extends Controller
     /**
      * Get Dish Types list.
      *
-     * @return response
-     *
-     * @author Sandeep
-     * @created_at 20 Jan 2023
-    */
+     * @return \Illuminate\Http\JsonResponse
+     */
     public function getDishTypes(Request $request)
     {
         $authUser = auth()->user();
 
-        // Ajax Post Parameters
-        $draw   = $request->get('draw');
-        $start  = $request->get('start');
-        $limit  = $request->get('length');
-        $sort   = $request->get('order')[0];
-        $search = $request->get('search')['value'];
-        
+        // Safe DataTables parameters
+        $draw   = (int) $request->get('draw', 1);
+        $start  = max(0, (int) $request->get('start', 0));
+        $limit  = max(1, min(200, (int) $request->get('length', 20)));
+        $orderInput = $request->get('order');
+        $sort   = (is_array($orderInput) && isset($orderInput[0])) ? $orderInput[0] : [];
+        $searchInput = $request->get('search');
+        $search = (is_array($searchInput) && isset($searchInput['value'])) ? trim((string) $searchInput['value']) : '';
+
         // Filter Parameters
-        $filter = array(
-        );
+        $filter = [
+            'status' => $request->get('status', 'all'),
+        ];
 
-        // Getting Dish Types Records
-        $records_count  = DishType::getDishTypes(null, null, $search, $filter, $sort);
-        $records        = DishType::getDishTypes($limit, $start, $search, $filter, $sort);
+        // Total (unfiltered) & filtered counts for DataTables
+        $recordsTotal    = DishType::where('created_by', $authUser->id)->count();
+        $publishedCount  = DishType::where('created_by', $authUser->id)->where('status', 1)->count();
+        $hiddenCount     = DishType::where('created_by', $authUser->id)->where('status', 0)->count();
+        $recordsFiltered = DishType::getDishTypes(null, 0, $search, $filter, $sort);
+        $records         = DishType::getDishTypes($limit, $start, $search, $filter, $sort);
 
-        $arr_data = array();
+        $arr_data = [];
 
-        if(count($records) > 0)
-        {
-            foreach($records as $key => $value)
-            {
-                $name               = 'N/A';
-                $visibility         = '';
-                $order              = 'N/A';
-                $status             = '';
-                $action             = '';
+        foreach ($records as $value) {
+            $name = !empty($value->name)
+                ? '<span class="dish-row-name">' . e($value->name) . '</span>'
+                : '<span class="text-muted">N/A</span>';
 
-                // Preparing Data
-                if(!empty($value->name)){
-                    $name = '<span class="fw-bold text-dark">' . e($value->name) . '</span>';
-                }
+            $orderVal = (int) ($value->order ?? 0);
+            $order = '<input type="number" min="0" max="9999" class="form-control text-center numeric dish-type-order-input" id="dish_type_order_' . (int) $value->id . '" data-id="' . (int) $value->id . '" name="order" value="' . $orderVal . '" autocomplete="off" />';
 
-                if(!empty($value->order) || $value->order == 0) {
-                    $order = '<input type="text" class="form-control text-center numeric dish-type-order-input" id="dish_type_order_'.$value->id.'" name="order" value="'.$value->order.'" style="max-width: 75px; height: 34px; border-radius: 8px; font-weight: 600;" autocomplete="off" />';
-                }
-
-                if ( $value->status == 1 ){
-                    $visibility = '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill"><i class="fa fa-check-circle me-1"></i> Published</span>';
-                    $status = '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill">Active</span>';
-                } else {
-                    $visibility = '<span class="badge bg-light text-muted border px-2 py-1 rounded-pill"><i class="fa fa-eye-slash me-1"></i> Hidden</span>';
-                    $status = '<span class="badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-1 rounded-pill">Inactive</span>';
-                }
-
-                $action = '<a href="' . route('nutritionPanel.dish-types.edit', ['id' => ev($value->id)]) . '" class="btn btn-sm btn-outline-primary px-2 py-1 rounded-2 d-inline-flex align-items-center gap-1" title="Edit"><i class="fa fa-pencil"></i> <span>Edit</span></a>';
-
-                // Array Data
-                $arr_data[] = array(
-                    "id"                => $value->id,
-                    "name"              => $name,
-                    "visibility"        => $visibility,
-                    "order"             => $order,
-                    "status"            => $status,
-                    "action"            => $action,
-                );
+            if ((int) $value->status === 1) {
+                $visibility = '<span class="badge-app-published"><i class="fa fa-check-circle"></i> Published</span>';
+                $status = '<span class="badge-status-active"><span class="status-dot-active"></span> Active</span>';
+            } else {
+                $visibility = '<span class="badge-app-hidden"><i class="fa fa-eye-slash"></i> Hidden</span>';
+                $status = '<span class="badge-status-inactive"><span class="status-dot-inactive"></span> Inactive</span>';
             }
+
+            $editUrl = route('nutritionPanel.dish-types.edit', ['id' => ev($value->id)]);
+            $action = '<div class="dish-row-actions">'
+                . '<a href="' . e($editUrl) . '" class="btn-dish-edit" title="Edit dish type"><i class="fa fa-pencil"></i> <span>Edit</span></a>'
+                . '<button type="button" class="btn-dish-toggle single-status-toggle" data-id="' . (int) $value->id . '" title="' . ((int) $value->status === 1 ? 'Hide from app' : 'Publish to app') . '"><i class="fa ' . ((int) $value->status === 1 ? 'fa-eye-slash' : 'fa-eye') . '"></i></button>'
+                . '<button type="button" class="btn-dish-delete single-delete" data-id="' . (int) $value->id . '" title="Delete dish type"><i class="fa fa-trash-o"></i></button>'
+                . '</div>';
+
+            $arr_data[] = [
+                'id'         => (int) $value->id,
+                'name'       => $name,
+                'visibility' => $visibility,
+                'order'      => $order,
+                'status'     => $status,
+                'action'     => $action,
+            ];
         }
 
-        $totalRecords = $records_count;
-        $totalDisplayRecord = $arr_data;
-
-        $response = array(
-            "draw"                  => intval($draw),
-            "iTotalRecords"         => $totalRecords,
-            "iTotalDisplayRecords"  => $totalRecords,
-            "aaData"                => $arr_data
-        );
-
-        return json_encode($response);
+        return response()->json([
+            'draw'                 => $draw,
+            'iTotalRecords'        => $recordsTotal,
+            'iTotalDisplayRecords' => $recordsFiltered,
+            'aaData'               => $arr_data,
+            'stats'                => [
+                'total'     => $recordsTotal,
+                'published' => $publishedCount,
+                'hidden'    => $hiddenCount,
+            ],
+        ]);
     }
 
     /**
@@ -199,89 +192,77 @@ class DishTypeController extends Controller
      */
     public function store(Request $request)
     {
-        // Get user
         $authUser = auth()->user();
-        //----------
- 
-        $dishType       = null;
-        $errorMessage   = null;
 
-        // Begin Transaction
+        $request->validate([
+            'name'  => 'required|string|max:191',
+            'order' => 'nullable|integer|min:0|max:9999',
+        ]);
+
+        $dishType = null;
+
         DB::beginTransaction();
-        
-        // Create Dish Type
         try {
-
-            // Set data
             $data = [
-                'name'                  => $request['name'],
-                'order'                 => $request['order'],
-                'created_by'            => $authUser->id,
-                'created_at'            => Carbon::now()->toDateTimeString(),
-                'updated_at'            => Carbon::now()->toDateTimeString()
+                'name'       => trim($request->input('name')),
+                'order'      => (int) $request->input('order', 0),
+                'status'     => 1,
+                'created_by' => $authUser->id,
+                'created_at' => Carbon::now()->toDateTimeString(),
+                'updated_at' => Carbon::now()->toDateTimeString(),
             ];
 
-            // Upload Dish Type image
-            if ($request->hasFile('image'))
-            {
-                $image = $this->uploadImage($request->file('image'), config('constants.dish-types.image_path'), null, 'dish-types-');
-                if ($image['_status']) 
-                {
-                    $imageName = $image['_data'];
-                    $data['image'] = $imageName;
-                }
-            }
-            //-------------------
-            
             $dishType = DishType::create($data);
 
             DB::commit();
-
         } catch (\Exception $e) {
-            $dishType       = null;
-            $errorMessage   = $e->getMessage();
+            $dishType = null;
             \Log::error('DishType create Error: ' . $e->getMessage());
             DB::rollback();
         }
-        //------------
 
-        if (!is_null($dishType)) 
-        {
-            // Set notification
+        if (!is_null($dishType)) {
             $notification = [
-                '_status' => true,
+                '_status'  => true,
                 '_message' => __('messages.record_created', ['record' => 'Dish Type']),
-                '_type' => 'success',
+                '_type'    => 'success',
             ];
-            //-----------------
 
             return redirect()->route('nutritionPanel.dish-types.index')->with(['notification' => $notification]);
-        } 
-        else 
-        {
-            // Set notification
-            $notification = [
-                '_status' => false,
-                '_message' => __('messages.record_creation_failed', ['record' => 'Dish Type']),
-                '_type' => 'error',
-            ];
-            //-----------------
-
-            return redirect()->route('nutritionPanel.dish-types.create')->withInput()->with(['notification' => $notification]);
         }
+
+        $notification = [
+            '_status'  => false,
+            '_message' => __('messages.record_creation_failed', ['record' => 'Dish Type']),
+            '_type'    => 'error',
+        ];
+
+        return redirect()->route('nutritionPanel.dish-types.create')->withInput()->with(['notification' => $notification]);
     }
 
     /**
      * Edit Dish Types.
      *
-     * @return \Illuminate\View\View|\Illuminate\Contracts\View\Factory
-     *
-     * @author Divyansh
-     * @created 24 Jan 2023
+     * @return \Illuminate\View\View|\Illuminate\Contracts\View\Factory|\Illuminate\Http\RedirectResponse
      */
     public function edit(Request $request, $id)
     {
-        $dishType = DishType::where('id', dv($id))->first();
+        $authUser = auth()->user();
+        $dishTypeId = dv($id);
+
+        $dishType = DishType::where('id', $dishTypeId)
+            ->where('created_by', $authUser->id)
+            ->first();
+
+        if (!$dishType) {
+            return redirect()->route('nutritionPanel.dish-types.index')->with([
+                'notification' => [
+                    '_status'  => false,
+                    '_message' => __('messages.record_not_found', ['record' => 'Dish Type']),
+                    '_type'    => 'error',
+                ],
+            ]);
+        }
 
         $breadcrumb = [
             __('language.dashboard') => route('nutritionPanel.dashboard'),
@@ -289,12 +270,11 @@ class DishTypeController extends Controller
             __('language.edit') => '',
         ];
 
-        $dishTypes = DishType::where('status',1)->orderBy('id', 'DESC')->get();
+        $dishTypes = DishType::where('created_by', $authUser->id)->where('status', 1)->orderBy('id', 'DESC')->get();
         
-        // Send view data
         $this->viewData['breadcrumb'] = $breadcrumb;
         $this->viewData['dishType'] = $dishType;
-        $this->viewData['dishTypes']  = $dishTypes;
+        $this->viewData['dishTypes'] = $dishTypes;
 
         return view('nutrition-panel.dish-types.edit')->with($this->viewData);
     }
@@ -302,187 +282,217 @@ class DishTypeController extends Controller
     /**
      * Update Dish Type.
      *
-     * @return mixed
-     *
-     * @author Divyansh
-     * @created 24 Jan 2023
+     * @return \Illuminate\Http\RedirectResponse
      */
     public function update(Request $request, $id)
     {
-        // Get user
         $authUser = auth()->user();
-        //----------
-        
-        $dishTypeUpdate  = false;
-        $errorMessage       = null;
-        
-        // Update Dish Type
+        $dishTypeId = dv($id);
+
+        $request->validate([
+            'name'  => 'required|string|max:191',
+            'order' => 'nullable|integer|min:0|max:9999',
+        ]);
+
+        $dishTypeUpdate = false;
+
         DB::beginTransaction();
-
         try {
+            $dishType = DishType::where('id', $dishTypeId)
+                ->where('created_by', $authUser->id)
+                ->first();
 
-            // Update Dish Type
-            $dishType = DishType::where('id', dv($id))->first();
-
-            $data = [
-                'name'                  => $request['name'],
-                'order'                 => $request['order'],
-                'updated_at'            => Carbon::now()->toDateTimeString()
-            ];
-
-            // Upload Dish Type image
-            if ($request->hasFile('image')){
-                // Remove old image
-                if (!is_null($dishType->image)) {
-                    delete_image(config('constants.dish-types.image_path'), $dishType->image);
-                }
-                //-----------------
-
-                $image = $this->uploadImage($request->file('image'), config('constants.dish-types.image_path'), null, 'dish-types-');
-                if ($image['_status']) 
-                {
-                    $imageName = $image['_data'];
-                    $data['image'] = $imageName;
-                }
+            if (!$dishType) {
+                DB::rollback();
+                return redirect()->route('nutritionPanel.dish-types.index')->with([
+                    'notification' => [
+                        '_status'  => false,
+                        '_message' => __('messages.record_not_found', ['record' => 'Dish Type']),
+                        '_type'    => 'error',
+                    ],
+                ]);
             }
-            //-------------------
-            
-            $dishTypeUpdate = DishType::where('id', dv($id))->update($data);
+
+            $dishType->name = trim($request->input('name'));
+            $dishType->order = (int) $request->input('order', 0);
+            $dishType->updated_at = Carbon::now()->toDateTimeString();
+            $dishTypeUpdate = $dishType->save();
 
             DB::commit();
         } catch (\Exception $e) {
-            $dishTypeUpdate = null;
-            $errorMessage = $e->getMessage();
+            $dishTypeUpdate = false;
             \Log::error('DishType update Error: ' . $e->getMessage());
             DB::rollback();
         }
-        //------------
 
-        if (!is_null($dishTypeUpdate)) 
-        {
-            // Set notification
+        if ($dishTypeUpdate) {
             $notification = [
-                '_status' => true,
+                '_status'  => true,
                 '_message' => __('messages.records_updated', ['record' => 'Dish Type']),
-                '_type' => 'success',
+                '_type'    => 'success',
             ];
-            //-----------------
 
             return redirect()->route('nutritionPanel.dish-types.index')->with(['notification' => $notification]);
-        } 
-        else 
-        {
-            // Set notification
-            $notification = [
-                '_status' => false,
-                '_message' => __('messages.records_updation_failed', ['record' => 'Dish Type']),
-                '_type' => 'error',
-            ];
-            //-----------------
-
-            return redirect()->route('nutritionPanel.dish-types.edit', ['id' => ev($id)])->withInput()->with(['notification' => $notification]);
         }
+
+        $notification = [
+            '_status'  => false,
+            '_message' => __('messages.records_updation_failed', ['record' => 'Dish Type']),
+            '_type'    => 'error',
+        ];
+
+        // Do NOT double-encrypt $id (it is already encrypted in route param)
+        return redirect()->route('nutritionPanel.dish-types.edit', ['id' => $id])->withInput()->with(['notification' => $notification]);
     }
 
     /**
-     * Change status.
+     * Change status (ownership-scoped, parameterized).
      *
-     * @return boolean
-     *
-     * @author Divyansh
-     * @created 24 Jan 2023
-    */
+     * @return \Illuminate\Http\JsonResponse
+     */
     public function changeStatus(Request $request)
     {
-        $language = DishType::toggleStatus($request['ids']);
-        
-        // Set response
-        if (!is_null($language))
-        {
-            $response = [
-                '_status' => true,
-                '_message' => __('messages.status_changed'),
-                '_type' => 'success',
-            ];
-        } 
-        else 
-        {
-            $response = [
-                '_status' => false,
-                '_message' => __('messages.status_change_failed'),
-                '_type' => 'error',
-            ];
-        }
-        //-------------
+        $authUser = auth()->user();
+        $ids = array_values(array_filter(array_map('intval', (array) $request->input('ids', []))));
 
-        return response()->json($response, 200);
+        if (empty($ids)) {
+            return response()->json([
+                '_status'  => false,
+                '_message' => 'Please select at least one dish type.',
+                '_type'    => 'warning',
+            ], 200);
+        }
+
+        $records = DishType::where('created_by', $authUser->id)
+            ->whereIn('id', $ids)
+            ->get();
+
+        if ($records->isEmpty()) {
+            return response()->json([
+                '_status'  => false,
+                '_message' => __('messages.status_change_failed'),
+                '_type'    => 'error',
+            ], 200);
+        }
+
+        DB::beginTransaction();
+        try {
+            foreach ($records as $record) {
+                $record->status = ((int) $record->status === 1) ? 0 : 1;
+                $record->save();
+            }
+            DB::commit();
+
+            return response()->json([
+                '_status'  => true,
+                '_message' => __('messages.status_changed'),
+                '_type'    => 'success',
+            ], 200);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            \Log::error('DishType changeStatus Error: ' . $e->getMessage());
+
+            return response()->json([
+                '_status'  => false,
+                '_message' => __('messages.status_change_failed'),
+                '_type'    => 'error',
+            ], 200);
+        }
     }
 
     /**
-     * Destroy.
+     * Destroy (soft delete, ownership-scoped).
      *
-     * @return boolean
-     *
-     * @author Divyansh
-     * @created_at 19 Jan 2023
+     * @return \Illuminate\Http\JsonResponse
      */
     public function destroy(Request $request)
     {
-        $ids = $request['ids'];
-        $dishType = DishType::whereIn('id', $ids)->delete();
-        
-        // Set response
-        if ($dishType == true) 
-        {
+        $authUser = auth()->user();
+        $ids = array_values(array_filter(array_map('intval', (array) $request->input('ids', []))));
+
+        if (empty($ids)) {
+            return response()->json([
+                '_status'  => false,
+                '_message' => 'Please select at least one dish type.',
+                '_type'    => 'warning',
+            ], 200);
+        }
+
+        $deleted = DishType::where('created_by', $authUser->id)
+            ->whereIn('id', $ids)
+            ->delete();
+
+        if ($deleted) {
             $response = [
-                '_status' => true,
+                '_status'  => true,
                 '_message' => __('messages.record_deleted', ['record' => 'Dish Type']),
-                '_type' => 'success',
+                '_type'    => 'success',
             ];
-        } 
-        else 
-        {
+        } else {
             $response = [
-                '_status' => false,
+                '_status'  => false,
                 '_message' => __('messages.record_failed', ['record' => 'Dish Type']),
-                '_type' => 'error',
+                '_type'    => 'error',
             ];
         }
-        //-------------
-        
+
         return response()->json($response, 200);
     }
 
     /**
-     * Update Order.
+     * Update Order (ownership-scoped, null-safe).
      *
-     * @return boolean
-     *
-     * @author Divyansh
-     * @created 13 Feb 2023
+     * @return \Illuminate\Http\JsonResponse
      */
     public function updateOrder(Request $request)
     {
-        foreach ($request['ids'] as $key => $value) {
+        $authUser = auth()->user();
+        $items = (array) $request->input('ids', []);
 
-            // Set data
-            $data = [
-                'order' => $value[1],
-            ];
-            //---------
-
-            DishType::find($value[0])->update($data);
+        if (empty($items)) {
+            return response()->json([
+                '_status'  => false,
+                '_message' => 'No dish types found to update order.',
+                '_type'    => 'warning',
+            ], 200);
         }
 
-        // Set response
-        $response = [
-            '_status' => true,
-            '_message' => 'Order changed successfully.',
-            '_type' => 'success',
-        ];
-        //-------------
+        $updatedCount = 0;
+        DB::beginTransaction();
+        try {
+            foreach ($items as $value) {
+                if (!is_array($value) || count($value) < 2) {
+                    continue;
+                }
+                $id = (int) $value[0];
+                $order = max(0, (int) $value[1]);
 
-        return response()->json($response, 200);
+                $updated = DishType::where('id', $id)
+                    ->where('created_by', $authUser->id)
+                    ->update(['order' => $order]);
+
+                if ($updated) {
+                    $updatedCount++;
+                }
+            }
+            DB::commit();
+
+            return response()->json([
+                '_status'  => true,
+                '_message' => 'Order changed successfully.',
+                '_type'    => 'success',
+                'updated'  => $updatedCount,
+            ], 200);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            \Log::error('DishType updateOrder Error: ' . $e->getMessage());
+
+            return response()->json([
+                '_status'  => false,
+                '_message' => 'Unable to update order. Please try again.',
+                '_type'    => 'error',
+            ], 200);
+        }
     }
 
 }

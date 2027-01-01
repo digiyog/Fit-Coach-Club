@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class DishType extends Model
 {
-    use Orderable, Statusable, StatusToggleable;
+    use SoftDeletes, Orderable, Statusable, StatusToggleable;
 
     /**
      * The attributes that aren't mass assignable.
@@ -48,38 +48,43 @@ class DishType extends Model
     }
 
     // Get Dish Types list records
-    public function scopeGetDishTypes($model, $limit = null, $offset = null, $search = null, $filter = array(), $sort = array())
+    public function scopeGetDishTypes($model, $limit = null, $offset = 0, $search = null, $filter = array(), $sort = array())
     {
-        // Get user
         $authUser = auth()->user();
-        //----------
-        
-        $dishTypes = DishType::select('dish_types.id', 'dish_types.name', 'dish_types.order', 'dish_types.status', 'dish_types.created_at')->where('created_by', $authUser['id']);
 
-        // Table list Search conditions
-        if (!(empty($search))) {
-            $search = strtolower($search);
-            $dishTypes = $dishTypes->whereRaw('(lower(dish_types.name) LIKE \'%' . $search . '%\' )');
+        $dishTypes = DishType::select('dish_types.id', 'dish_types.name', 'dish_types.order', 'dish_types.status', 'dish_types.created_at')
+            ->where('dish_types.created_by', $authUser->id);
+
+        // Status / visibility filter
+        if (isset($filter['status']) && $filter['status'] !== '' && $filter['status'] !== 'all') {
+            $dishTypes->where('dish_types.status', (int) $filter['status']);
         }
 
-        // Table columns sort conditions
-        if (!(empty($sort)) && $sort['column'] > 0) {
-            $arr_fields = array("", "name", "status", 'order', "status", "");
-            for ($field = 0; $field < count($arr_fields); $field++) {
-                if ($sort['column'] == $field && $arr_fields[$field] != "") {
-                    $dishTypes = $dishTypes->orderBy($arr_fields[$field], $sort['dir']);
-                }
+        // Parameterized search condition (prevents SQL injection)
+        if (!empty($search)) {
+            $searchTerm = '%' . mb_strtolower(trim($search)) . '%';
+            $dishTypes->whereRaw('LOWER(dish_types.name) LIKE ?', [$searchTerm]);
+        }
+
+        // Table column sort mapping (0: checkbox, 1: name, 2: visibility/status, 3: order, 4: status, 5: action)
+        if (!empty($sort) && isset($sort['column'])) {
+            $arr_fields = array('', 'dish_types.name', 'dish_types.status', 'dish_types.order', 'dish_types.status', '');
+            $colIndex = (int) $sort['column'];
+            $dir = strtolower($sort['dir'] ?? 'desc') === 'asc' ? 'ASC' : 'DESC';
+
+            if (isset($arr_fields[$colIndex]) && $arr_fields[$colIndex] !== '') {
+                $dishTypes->orderBy($arr_fields[$colIndex], $dir)->orderBy('dish_types.id', 'DESC');
+            } else {
+                $dishTypes->orderBy('dish_types.order', 'ASC')->orderBy('dish_types.id', 'DESC');
             }
         } else {
-            $dishTypes = $dishTypes->orderBy('id', 'DESC');
+            $dishTypes->orderBy('dish_types.order', 'ASC')->orderBy('dish_types.id', 'DESC');
         }
 
-        // Set final limit and records
         if (!empty($limit)) {
-            $dishTypes = $dishTypes->skip($offset)->take($limit);
-            return $dishTypes->get();
-        } else {
-            return $dishTypes->get()->count();
+            return $dishTypes->skip(max(0, (int) $offset))->take(max(1, (int) $limit))->get();
         }
+
+        return $dishTypes->count();
     }
 }
