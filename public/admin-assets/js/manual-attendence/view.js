@@ -20,27 +20,39 @@ var ManualAttendence = (function() {
          * Initialize components.
          */
         initializeComponents: function() {
-            // Initialize Components
-            var $form = $('.add-manual-attendance-form');
+            var datePickerOptions = {
+                format: "dd-mm-yyyy",
+                autoclose: true,
+                todayHighlight: true,
+                orientation: "bottom auto",
+                zIndexOffset: 1055
+            };
 
-            // Date Picker
-            Components.datePicker($form);
-            //-------------------
+            // Initialize Components for Manual Attendance form
+            var $attendanceForm = $('.add-manual-attendance-form');
+            if ($attendanceForm.find('.date-picker').length) {
+                $attendanceForm.find('.date-picker')
+                    .datepicker(datePickerOptions)
+                    .on('changeDate', function() {
+                        if ($attendanceForm.data('validator')) {
+                            $(this).valid();
+                        }
+                    });
+            }
+            Components.bootstrapSelect($attendanceForm);
 
-            // Bootstrap Select
-            Components.bootstrapSelect($form);
-            //-------------------
-
-            // Initialize Components
-            var $form = $('.add-today-weight-form');
-
-            // Date Picker
-            Components.datePicker($form);
-            //-------------------
-
-            // Bootstrap Select
-            Components.bootstrapSelect($form);
-            //-------------------
+            // Initialize Components for Today Weight form
+            var $weightForm = $('.add-today-weight-form');
+            if ($weightForm.find('.date-picker').length) {
+                $weightForm.find('.date-picker')
+                    .datepicker(datePickerOptions)
+                    .on('changeDate', function() {
+                        if ($weightForm.data('validator')) {
+                            $(this).valid();
+                        }
+                    });
+            }
+            Components.bootstrapSelect($weightForm);
         },
 
         /**
@@ -116,16 +128,14 @@ var ManualAttendence = (function() {
                 },
                 //------------------
                 //------------------
-                errorPlacement: function (error, element) {
-                    if (element.attr("name") == "check_section") {
-                        error.appendTo(".check-section-error");
-                    } else {
-                        error.insertAfter(element);
-                    }
-                },
-                //------------------
                 // @validation error messages
-                messages: {    
+                messages: {
+                    date: {
+                        required: "Please select an attendance date."
+                    },
+                    days: {
+                        required: "Please enter attendance count."
+                    }
                 },
                 //---------------------------
                 highlight: function(element, errorClass, validClass) {
@@ -162,6 +172,12 @@ var ManualAttendence = (function() {
                     else if (element.hasClass("editor-textarea")) {
                         error.insertAfter(element.siblings(".note-editor")); // editor ke baad
                     } 
+                    else if (element.parent(".fcc-input-wrap").length) {
+                        error.insertAfter(element.parent());
+                    }
+                    else if (element.parent(".fcc-stepper-group").length) {
+                        error.insertAfter(element.parent());
+                    }
                     else if (element.parent(".input-group").length) {
                         error.insertAfter(element.parent()); // input-group ke baad
                     } 
@@ -201,17 +217,14 @@ var ManualAttendence = (function() {
                 },
                 //------------------
                 //------------------
-                errorPlacement: function (error, element) {
-                    if (element.attr("name") == "check_section") {
-                        error.appendTo(".check-section-error");
-                    } else {
-                        error.insertAfter(element);
-                    }
-                },
-                //------------------
                 // @validation error messages
                 messages: {
-                    
+                    date: {
+                        required: "Please select an attendance date."
+                    },
+                    weight: {
+                        required: "Please enter weight."
+                    }
                 },
                 //---------------------------
 
@@ -249,6 +262,9 @@ var ManualAttendence = (function() {
                     else if (element.hasClass("editor-textarea")) {
                         error.insertAfter(element.siblings(".note-editor")); // editor ke baad
                     } 
+                    else if (element.parent(".fcc-input-wrap").length) {
+                        error.insertAfter(element.parent());
+                    }
                     else if (element.parent(".input-group").length) {
                         error.insertAfter(element.parent()); // input-group ke baad
                     } 

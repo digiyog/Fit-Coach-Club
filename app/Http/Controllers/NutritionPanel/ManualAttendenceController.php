@@ -209,7 +209,7 @@ class ManualAttendenceController extends Controller
 
         if (!empty($rawDate)) {
             try {
-                $startDate = Carbon::createFromFormat('d-m-Y', $rawDate)->startOfDay();
+                $startDate = Carbon::createFromFormat('!d-m-Y', $rawDate)->startOfDay();
             } catch (\Exception $e) {
                 try {
                     $startDate = Carbon::parse($rawDate)->startOfDay();
@@ -237,6 +237,7 @@ class ManualAttendenceController extends Controller
         try {
             $markedCount = 0;
             $markedDates = [];
+            $skippedDates = [];
 
             for ($i = 0; $i < $daysToMark; $i++) {
                 $date = $startDate->copy()->addDays($i)->format('Y-m-d');
@@ -252,6 +253,7 @@ class ManualAttendenceController extends Controller
                         $existingAttendance->weight = $weight;
                         $existingAttendance->save();
                     }
+                    $skippedDates[] = Carbon::parse($date)->format('d M Y');
                     continue;
                 }
 
@@ -270,6 +272,17 @@ class ManualAttendenceController extends Controller
                 Attendance::create($attData);
                 $markedDates[] = $date;
                 $markedCount++;
+            }
+
+            if ($markedCount === 0 && !empty($skippedDates)) {
+                DB::rollBack();
+
+                $notification = [
+                    '_status' => false,
+                    '_message' => 'Attendance is already marked for: ' . implode(', ', $skippedDates) . '. Please select a different date.',
+                    '_type' => 'warning',
+                ];
+                return redirect()->back()->with(['notification' => $notification]);
             }
 
             // Decrement user pending days by marked count
@@ -302,9 +315,14 @@ class ManualAttendenceController extends Controller
 
             DB::commit();
 
+            $message = $markedCount . ' day(s) attendance marked successfully.';
+            if (!empty($skippedDates)) {
+                $message .= ' (' . count($skippedDates) . ' already marked date(s) skipped: ' . implode(', ', $skippedDates) . ')';
+            }
+
             $notification = [
                 '_status' => true,
-                '_message' => $markedCount . ' day(s) attendance marked successfully.',
+                '_message' => $message,
                 '_type' => 'success',
             ];
             return redirect()->back()->with(['notification' => $notification]);
@@ -341,14 +359,50 @@ class ManualAttendenceController extends Controller
         
         // Create Today Weight
         try {
-            $user       = User::find($request->user_id);
-            $date       = Carbon::parse($request->date)->toDateString();
-            $exists     = Attendance::where('user_id', $user->id)->where('type', 2)->whereDate('date', $date)->exists();
+            $user = User::find($request->user_id);
+            if (!$user) {
+                DB::rollback();
+                return redirect()->back()->with(['notification' => [
+                    '_status'  => false,
+                    '_message' => 'User not found.',
+                    '_type'    => 'error',
+                ]]);
+            }
+
+            $rawDate = trim((string) ($request->date ?? ''));
+            try {
+                $date = Carbon::createFromFormat('!d-m-Y', $rawDate)->toDateString();
+            } catch (\Exception $parseEx) {
+                $date = Carbon::parse($rawDate)->toDateString();
+            }
+
+            $weightVal = (float) ($request->weight ?? 0);
+            if ($weightVal <= 0) {
+                DB::rollback();
+                return redirect()->back()->with(['notification' => [
+                    '_status'  => false,
+                    '_message' => 'Please enter a valid weight.',
+                    '_type'    => 'error',
+                ]]);
+            }
+
+            $exists = Attendance::where('user_id', $user->id)
+                ->where('type', 2)
+                ->whereDate('date', $date)
+                ->whereNull('deleted_at')
+                ->exists();
 
             if ($exists) {
-                Attendance::where('user_id', $user->id)->whereDate('date', $date)->update([
-                    'weight' => $request->weight,
-                ]);
+                Attendance::where('user_id', $user->id)
+                    ->where('type', 2)
+                    ->whereDate('date', $date)
+                    ->whereNull('deleted_at')
+                    ->update([
+                        'weight' => $weightVal,
+                    ]);
+
+                $user->current_weight = $weightVal;
+                $user->save();
 
                 $status = 1;
             } else {

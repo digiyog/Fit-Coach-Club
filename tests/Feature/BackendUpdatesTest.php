@@ -342,4 +342,40 @@ class BackendUpdatesTest extends TestCase
         ]);
         $this->assertGreaterThan(0, $resPlan->json('weekly_visit_target'));
     }
+
+    public function test_dashboard_weight_returns_accurate_weekly_visits_and_remaining_days_in_week()
+    {
+        // Friday, 01 Jan 2027 -> Mon 28 Dec 2026 to Sun 03 Jan 2027 (Sat & Sun = 2 days left)
+        Carbon::setTestNow(Carbon::create(2027, 1, 1, 11, 45, 0));
+
+        try {
+            $user = User::factory()->create([
+                'role_type'  => 'user',
+                'days'       => 14,
+                'start_date' => '2026-12-01',
+                'end_date'   => '2027-02-28',
+            ]);
+
+            // Previous week visit (must NOT count toward current week)
+            Attendance::create(['user_id' => $user->id, 'date' => '2026-12-27', 'type' => 2]);
+
+            // Current week: 2 unique dates (with duplicate on 2027-01-01) + 1 deleted
+            Attendance::create(['user_id' => $user->id, 'date' => '2026-12-30', 'type' => 2]);
+            Attendance::create(['user_id' => $user->id, 'date' => '2027-01-01', 'type' => 2]);
+            Attendance::create(['user_id' => $user->id, 'date' => '2027-01-01', 'type' => 2]);
+            $deleted = Attendance::create(['user_id' => $user->id, 'date' => '2026-12-29', 'type' => 2]);
+            $deleted->delete();
+
+            $res = $this->actingAs($user, 'sanctum')->postJson('/api/dashboard/weight', []);
+            $res->assertStatus(200)->assertJson([
+                '_status'                 => true,
+                'weekly_visit_target'     => 7,
+                'completed_weekly_visits' => 2,
+                'remaining_weekly_visits' => 5,
+                'remaining_days_in_week'  => 2,
+            ]);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
 }

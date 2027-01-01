@@ -1,0 +1,221 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Attendance;
+use App\Models\AttendanceLogs;
+use App\Models\User;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class ManualAttendanceTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (!Schema::hasTable('users')) {
+            Schema::create('users', function (Blueprint $table) {
+                $table->increments('id');
+                $table->string('name')->nullable();
+                $table->string('email')->unique();
+                $table->string('password')->nullable();
+                $table->string('role_type')->default('user');
+                $table->unsignedInteger('created_by')->nullable();
+                $table->integer('days')->default(0);
+                $table->string('current_weight')->nullable();
+                $table->tinyInteger('status')->default(1);
+                $table->softDeletes();
+                $table->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('attendances')) {
+            Schema::create('attendances', function (Blueprint $table) {
+                $table->id();
+                $table->integer('franchise_id')->nullable();
+                $table->integer('user_id')->nullable();
+                $table->date('date')->nullable();
+                $table->string('weight')->nullable();
+                $table->string('weight_goal')->nullable();
+                $table->string('weight_image')->nullable();
+                $table->text('message')->nullable();
+                $table->integer('type')->nullable();
+                $table->integer('order')->default(0);
+                $table->tinyInteger('status')->default(1);
+                $table->integer('created_by')->nullable();
+                $table->timestamps();
+                $table->softDeletes();
+            });
+        }
+
+        if (!Schema::hasTable('attendance_logs')) {
+            Schema::create('attendance_logs', function (Blueprint $table) {
+                $table->increments('id');
+                $table->integer('user_id')->nullable();
+                $table->date('date')->nullable();
+                $table->string('remark')->nullable();
+                $table->text('message')->nullable();
+                $table->integer('days')->default(0);
+                $table->integer('total_days')->default(0);
+                $table->integer('created_by')->nullable();
+                $table->timestamps();
+                $table->softDeletes();
+            });
+        }
+
+        AttendanceLogs::query()->forceDelete();
+        Attendance::query()->forceDelete();
+        User::query()->forceDelete();
+    }
+
+    private function createFranchiseAndMember(int $days = 14): array
+    {
+        $coach = User::create([
+            'name'      => 'Nutrihut By Daksha',
+            'email'     => 'coach_' . uniqid() . '@example.com',
+            'password'  => bcrypt('password'),
+            'role_type' => 'franchise',
+            'status'    => 1,
+        ]);
+
+        $member = User::create([
+            'name'           => 'Vivek Gehlot',
+            'email'          => 'member_' . uniqid() . '@example.com',
+            'password'       => bcrypt('password'),
+            'role_type'      => 'user',
+            'created_by'     => $coach->id,
+            'days'           => $days,
+            'current_weight' => '86.9',
+            'status'         => 1,
+        ]);
+
+        AttendanceLogs::create([
+            'user_id'    => $member->id,
+            'date'       => '2026-12-01',
+            'remark'     => 'Add User Days',
+            'message'    => 'Plan added',
+            'days'       => $days,
+            'total_days' => $days,
+            'created_by' => $coach->id,
+        ]);
+
+        return [$coach, $member];
+    }
+
+    public function test_mark_manual_attendance_creates_record_and_decrements_days(): void
+    {
+        [$coach, $member] = $this->createFranchiseAndMember(14);
+
+        $response = $this->actingAs($coach)
+            ->post(route('nutritionPanel.manual-attendances.addManualAttendance'), [
+                'user_id' => $member->id,
+                'date'    => '28-12-2026',
+                'days'    => 1,
+                'remark'  => 'Missed session',
+            ]);
+
+        $response->assertRedirect();
+        $notification = session('notification');
+        $this->assertTrue($notification['_status']);
+        $this->assertStringContainsString('1 day(s) attendance marked successfully.', $notification['_message']);
+
+        $this->assertEquals(13, $member->fresh()->days);
+        $this->assertTrue(
+            Attendance::where('user_id', $member->id)->where('type', 2)->whereDate('date', '2026-12-28')->exists()
+        );
+    }
+
+    public function test_mark_manual_attendance_returns_warning_when_date_already_marked(): void
+    {
+        [$coach, $member] = $this->createFranchiseAndMember(14);
+
+        Attendance::create([
+            'franchise_id' => $coach->id,
+            'user_id'      => $member->id,
+            'date'         => '2027-01-01',
+            'type'         => 2,
+        ]);
+
+        $response = $this->actingAs($coach)
+            ->post(route('nutritionPanel.manual-attendances.addManualAttendance'), [
+                'user_id' => $member->id,
+                'date'    => '01-01-2027',
+                'days'    => 1,
+            ]);
+
+        $response->assertRedirect();
+        $notification = session('notification');
+        $this->assertFalse($notification['_status']);
+        $this->assertEquals('warning', $notification['_type']);
+        $this->assertStringContainsString('already marked', $notification['_message']);
+        $this->assertStringContainsString('01 Jan 2027', $notification['_message']);
+        $this->assertEquals(14, $member->fresh()->days);
+    }
+
+    public function test_mark_multiple_days_marks_new_and_reports_skipped_duplicate(): void
+    {
+        [$coach, $member] = $this->createFranchiseAndMember(14);
+
+        Attendance::create([
+            'franchise_id' => $coach->id,
+            'user_id'      => $member->id,
+            'date'         => '2027-01-01',
+            'type'         => 2,
+        ]);
+
+        AttendanceLogs::create([
+            'user_id'    => $member->id,
+            'date'       => '2027-01-01',
+            'remark'     => 'Attendance',
+            'days'       => 1,
+            'total_days' => 13,
+            'created_by' => $coach->id,
+        ]);
+
+        $response = $this->actingAs($coach)
+            ->post(route('nutritionPanel.manual-attendances.addManualAttendance'), [
+                'user_id' => $member->id,
+                'date'    => '01-01-2027',
+                'days'    => 2,
+            ]);
+
+        $response->assertRedirect();
+        $notification = session('notification');
+        $this->assertTrue($notification['_status']);
+        $this->assertStringContainsString('1 day(s) attendance marked successfully.', $notification['_message']);
+        $this->assertStringContainsString('1 already marked date(s) skipped: 01 Jan 2027', $notification['_message']);
+        $this->assertTrue(
+            Attendance::where('user_id', $member->id)->where('type', 2)->whereDate('date', '2027-01-02')->exists()
+        );
+    }
+
+    public function test_add_today_weight_parses_dmy_date_and_syncs_current_weight(): void
+    {
+        [$coach, $member] = $this->createFranchiseAndMember(14);
+
+        Attendance::create([
+            'franchise_id' => $coach->id,
+            'user_id'      => $member->id,
+            'date'         => '2027-01-05',
+            'type'         => 2,
+        ]);
+
+        $response = $this->actingAs($coach)
+            ->post(route('nutritionPanel.manual-attendances.addTodayWeight'), [
+                'user_id' => $member->id,
+                'date'    => '05-01-2027',
+                'weight'  => '85.4',
+            ]);
+
+        $response->assertRedirect();
+        $notification = session('notification');
+        $this->assertTrue($notification['_status']);
+        $this->assertEquals(
+            '85.4',
+            Attendance::where('user_id', $member->id)->whereDate('date', '2027-01-05')->value('weight')
+        );
+        $this->assertEquals('85.4', $member->fresh()->current_weight);
+    }
+}

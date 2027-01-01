@@ -775,6 +775,10 @@
         display: none !important;
     }
 
+    .datepicker-dropdown {
+        z-index: 1055 !important;
+    }
+
     /* Responsive Breakpoints (Mobile & Tablet) */
     @media (max-width: 768px) {
         .fcc-manual-attendance-wrap {
@@ -1014,7 +1018,7 @@
                         <label class="fcc-form-label">Attendance date <span class="text-danger">*</span></label>
                         <div class="fcc-input-wrap">
                             <i data-feather="calendar"></i>
-                            {!! Form::text('date', date('Y-m-d'), ['class' => 'form-control fcc-custom-input date-picker', 'id' => 'weight_date', 'placeholder' => 'Select attendance date', 'autocomplete' => 'off', 'required' => 'required' ]) !!}
+                            {!! Form::text('date', date('d-m-Y'), ['class' => 'form-control fcc-custom-input date-picker', 'id' => 'weight_date', 'placeholder' => 'Select attendance date', 'autocomplete' => 'off', 'required' => 'required' ]) !!}
                         </div>
                     </div>
 

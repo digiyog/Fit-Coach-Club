@@ -153,28 +153,22 @@ class DashboardController extends Controller
             ? ($remainingPlanVisits + $completedPlanVisits)
             : 0;
 
-        $weeklyVisitTarget = 0;
-        if ($hasActivePlan && $totalPlanVisits > 0) {
-            $planWeeks = 0;
-            if (!empty($user['start_date']) && !empty($user['end_date'])) {
-                try {
-                    $planStart = Carbon::parse($user['start_date'])->startOfDay();
-                    $planEnd   = Carbon::parse($user['end_date'])->startOfDay();
-                    $diffDays  = $planStart->diffInDays($planEnd, false);
-                    if ($diffDays > 0) {
-                        $planWeeks = max(1, $diffDays / 7);
-                    }
-                } catch (\Throwable $e) {
-                    $planWeeks = 0;
-                }
-            }
+        $weeklyVisitTarget = $hasActivePlan ? 7 : 0;
 
-            if ($planWeeks <= 0) {
-                $planWeeks = max(1, (int)ceil($totalPlanVisits / 7));
-            }
+        // Current week progress (Monday - Sunday)
+        $today = Carbon::today();
+        $weekStart = $today->copy()->startOfWeek(Carbon::MONDAY)->toDateString();
+        $weekEnd = $today->copy()->endOfWeek(Carbon::SUNDAY)->toDateString();
+        $remainingDaysInWeek = max(0, 7 - (int)$today->dayOfWeekIso);
 
-            $weeklyVisitTarget = min(7, max(1, (int)round($totalPlanVisits / $planWeeks)));
-        }
+        $completedWeeklyVisits = (int) Attendance::where('user_id', $user->id)
+            ->where('type', 2)
+            ->whereNull('deleted_at')
+            ->whereBetween(DB::raw('COALESCE(date, DATE(created_at))'), [$weekStart, $weekEnd])
+            ->selectRaw('COUNT(DISTINCT COALESCE(date, DATE(created_at))) as unique_weekly_visits')
+            ->value('unique_weekly_visits');
+
+        $remainingWeeklyVisits = max(0, $weeklyVisitTarget - $completedWeeklyVisits);
 
         $response = [
             '_status'                   => true,
@@ -188,6 +182,9 @@ class DashboardController extends Controller
             'total_plan_visits'         => $totalPlanVisits,
             'completed_plan_visits'     => $completedPlanVisits,
             'weekly_visit_target'       => $weeklyVisitTarget,
+            'completed_weekly_visits'   => $completedWeeklyVisits,
+            'remaining_weekly_visits'   => $remainingWeeklyVisits,
+            'remaining_days_in_week'    => $remainingDaysInWeek,
         ];
 
         return response()->json($response, 200);
