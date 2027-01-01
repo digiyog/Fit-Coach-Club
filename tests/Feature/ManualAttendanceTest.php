@@ -234,4 +234,42 @@ class ManualAttendanceTest extends TestCase
         );
         $this->assertEquals('85.4', $member->fresh()->current_weight);
     }
+
+    public function test_get_manual_attendance_returns_individual_rows_without_merging(): void
+    {
+        [$coach, $member] = $this->createFranchiseAndMember(14);
+
+        Attendance::create([
+            'franchise_id' => $coach->id,
+            'user_id'      => $member->id,
+            'date'         => '2027-01-01',
+            'weight'       => '86.9',
+            'type'         => 2,
+        ]);
+        Attendance::create([
+            'franchise_id' => $coach->id,
+            'user_id'      => $member->id,
+            'date'         => '2027-01-01',
+            'weight'       => null,
+            'type'         => 2,
+        ]);
+
+        $response = $this->actingAs($coach)
+            ->get(route('nutritionPanel.manual-attendances.getManualAttendance', [
+                'user_id' => $member->id,
+                'draw'    => 1,
+                'start'   => 0,
+                'length'  => 20,
+            ]));
+
+        $response->assertOk();
+        $payload = json_decode($response->getContent(), true);
+
+        $this->assertEquals(2, $payload['iTotalRecords']);
+        $this->assertCount(2, $payload['aaData']);
+        $this->assertEquals('01 Jan 2027', $payload['aaData'][0]['attendence_date']);
+        $this->assertEquals(1, $payload['aaData'][0]['attendence_count']);
+        $this->assertEquals('01 Jan 2027', $payload['aaData'][1]['attendence_date']);
+        $this->assertEquals(1, $payload['aaData'][1]['attendence_count']);
+    }
 }

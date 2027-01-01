@@ -158,18 +158,6 @@ class AttendenceController extends Controller
 
             if ($user['days'] > 0) {
                 $today = Carbon::today();
-                $exists = Attendance::where('user_id', $user['id'])
-                    ->where('type', 2)
-                    ->whereDate('date', $today)
-                    ->whereNull('deleted_at')
-                    ->exists();
-
-                if ($exists) {
-                    return response()->json([
-                        '_status'  => false,
-                        '_message' => 'Attendance has already been marked for today.',
-                    ], 200);
-                }
 
                 $attendance = Attendance::create([
                     'franchise_id'  => $attendanceFranchiseId,
@@ -278,22 +266,31 @@ class AttendenceController extends Controller
      */
     public function checkAttendence(Request $request)
     {
-        $user   = Auth::user();
-        $today  = Carbon::today();
-        $exists = Attendance::where('user_id', $user['id'])->where('type',2)->whereDate('date', $today)->exists();
+        $user = Auth::user();
+        $today = Carbon::today();
+        $todayAttendances = Attendance::where('user_id', $user['id'])
+            ->where('type', 2)
+            ->whereDate('date', $today)
+            ->whereNull('deleted_at')
+            ->orderBy('id', 'DESC')
+            ->get();
 
-        if($exists){
+        if ($todayAttendances->isNotEmpty()) {
             $response = [
-                '_status'  => true,
-                '_message' => 'Attendance has already been marked for today.',
-                '_image_path' => env('AWS_CloudFront_URL').'/'.config('constants.weights.image_path'),
-                '_data'    => Attendance::where('user_id', $user['id'])->where('type',2)->whereDate('date', $today)->first()
+                '_status'                => true,
+                '_message'               => 'Attendance has already been marked for today.',
+                '_image_path'            => env('AWS_CloudFront_URL') . '/' . config('constants.weights.image_path'),
+                'today_attendance_count' => $todayAttendances->count(),
+                'today_attendances'      => $todayAttendances,
+                '_data'                  => $todayAttendances->first(),
             ];
         } else {
             $response = [
-                '_status'  => false,
-                '_message' => 'Attendance has not been marked for today.',
-                '_data'    => ''
+                '_status'                => false,
+                '_message'               => 'Attendance has not been marked for today.',
+                'today_attendance_count' => 0,
+                'today_attendances'      => [],
+                '_data'                  => '',
             ];
         }
 
@@ -354,26 +351,6 @@ class AttendenceController extends Controller
                         ->first();
                 }
 
-                $targetDate = ($attendance && !empty($attendance->date))
-                    ? Carbon::parse($attendance->date)->toDateString()
-                    : $today;
-
-                // Duplicate upload check for the current date
-                $alreadyUploadedToday = Attendance::where('user_id', $user->id)
-                    ->where('type', 2)
-                    ->whereDate('date', $targetDate)
-                    ->whereNull('deleted_at')
-                    ->whereNotNull('weight')
-                    ->where('weight', '!=', '')
-                    ->where('weight', '>', 0)
-                    ->exists();
-
-                if ($alreadyUploadedToday) {
-                    return [
-                        'duplicate' => true,
-                    ];
-                }
-
                 $weightImage = $attendance ? $attendance->weight_image : null;
                 if ($request->hasFile('weight_image')) {
                     $file = $this->uploadImage($request->file('weight_image'), config('constants.weights.image_path'));
@@ -409,17 +386,9 @@ class AttendenceController extends Controller
                 }
 
                 return [
-                    'duplicate'  => false,
                     'attendance' => $attendance->fresh(),
                 ];
             });
-
-            if (!empty($result['duplicate'])) {
-                return response()->json([
-                    '_status'  => false,
-                    '_message' => "Today's weight has already been uploaded.",
-                ], 200);
-            }
 
             $attendance = $result['attendance'];
 
@@ -648,7 +617,6 @@ class AttendenceController extends Controller
                 'attendances.id as attendance_id',
                 'users.id',
                 'users.name',
-                'attendances.weight',
                 'attendances.date',
                 'attendances.type',
                 'attendances.created_at'
@@ -667,7 +635,6 @@ class AttendenceController extends Controller
                 ->map(function ($d) {
                     return Carbon::parse($d)->format('Y-m-d');
                 })
-                ->unique()
                 ->sort()
                 ->values()
                 ->toArray();

@@ -71,8 +71,6 @@ class DashboardController extends Controller
             $attendances = Attendance::leftJoin('users', 'attendances.user_id', '=', 'users.id')
                 ->where('users.role_type', 'user')
                 ->where('attendances.type', 2)
-                ->whereNotNull('attendances.weight')
-                ->where('attendances.weight', '!=', '')
                 ->where('attendances.user_id', $user->id)
                 ->whereNull('attendances.deleted_at')
                 ->whereBetween('attendances.date', [$startDate->toDateString(), $endDate->toDateString()])

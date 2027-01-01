@@ -219,7 +219,7 @@ class BackendUpdatesTest extends TestCase
         $this->assertEquals(69.5, $apiRes->json('_data.0.weight'));
     }
 
-    public function test_attendance_present_dates_deduplicates_and_excludes_deleted()
+    public function test_attendance_present_dates_includes_duplicates_and_excludes_deleted()
     {
         $user = User::factory()->create(['role_type' => 'user']);
         $year = date('Y');
@@ -227,7 +227,7 @@ class BackendUpdatesTest extends TestCase
         $d1 = Carbon::createFromDate($year, $month, 1)->toDateString();
         $d2 = Carbon::createFromDate($year, $month, 2)->toDateString();
 
-        // Duplicate entries on d1
+        // Duplicate entries on d1 should both be returned by API
         Attendance::create(['user_id' => $user->id, 'date' => $d1, 'type' => 2]);
         Attendance::create(['user_id' => $user->id, 'date' => $d1, 'type' => 2]);
         $att2 = Attendance::create(['user_id' => $user->id, 'date' => $d2, 'type' => 2]);
@@ -238,8 +238,8 @@ class BackendUpdatesTest extends TestCase
         ]);
 
         $res->assertStatus(200);
-        $this->assertEquals(2, $res->json('_data.present_count'));
-        $this->assertCount(2, $res->json('_data.present_dates'));
+        $this->assertEquals(3, $res->json('_data.present_count'));
+        $this->assertEquals([$d1, $d1, $d2], $res->json('_data.present_dates'));
 
         // Delete d2
         $att2->delete();
@@ -249,11 +249,11 @@ class BackendUpdatesTest extends TestCase
             'month' => $month,
         ]);
         $resAfter->assertStatus(200);
-        $this->assertEquals(1, $resAfter->json('_data.present_count'));
-        $this->assertEquals([$d1], $resAfter->json('_data.present_dates'));
+        $this->assertEquals(2, $resAfter->json('_data.present_count'));
+        $this->assertEquals([$d1, $d1], $resAfter->json('_data.present_dates'));
     }
 
-    public function test_weight_upload_syncs_immediately_and_rejects_same_day_duplicate()
+    public function test_weight_upload_syncs_immediately_and_allows_same_day_update()
     {
         config(['filesystems.default' => 'local']);
         Storage::shouldReceive('disk')
@@ -294,15 +294,17 @@ class BackendUpdatesTest extends TestCase
         $graph->assertStatus(200)->assertJson(['_status' => true]);
         $this->assertCount(1, $graph->json('_data'));
 
-        // Second upload on same day must be rejected
-        $dup = $this->actingAs($user, 'sanctum')->postJson('/api/attendence/update-weight', [
+        // Second upload on same day is now allowed and updates weight
+        $second = $this->actingAs($user, 'sanctum')->postJson('/api/attendence/update-weight', [
             'weight' => 73.0,
         ]);
-        $dup->assertStatus(200)
+        $second->assertStatus(200)
             ->assertJson([
-                '_status'  => false,
-                '_message' => "Today's weight has already been uploaded.",
+                '_status'        => true,
+                'weight'         => 1,
+                'current_weight' => '73',
             ]);
+        $this->assertEquals('73', $user->fresh()->current_weight);
     }
 
     public function test_dashboard_weight_includes_plan_visit_fields_and_handles_no_plan()
@@ -341,6 +343,50 @@ class BackendUpdatesTest extends TestCase
             'total_plan_visits'     => 13,
         ]);
         $this->assertGreaterThan(0, $resPlan->json('weekly_visit_target'));
+    }
+
+    public function test_check_attendance_returns_all_today_records_and_count()
+    {
+        $user = User::factory()->create(['role_type' => 'user']);
+        $today = Carbon::today()->toDateString();
+
+        $att1 = Attendance::create(['user_id' => $user->id, 'date' => $today, 'weight' => '86.9', 'type' => 2]);
+        $att2 = Attendance::create(['user_id' => $user->id, 'date' => $today, 'weight' => null, 'type' => 2]);
+        $deleted = Attendance::create(['user_id' => $user->id, 'date' => $today, 'type' => 2]);
+        $deleted->delete();
+
+        $res = $this->actingAs($user, 'sanctum')->postJson('/api/attendence/check');
+        $res->assertStatus(200)->assertJson([
+            '_status'                => true,
+            'today_attendance_count' => 2,
+            '_data'                  => [
+                'id' => $att2->id,
+            ],
+        ]);
+        $this->assertCount(2, $res->json('today_attendances'));
+        $this->assertEquals([$att2->id, $att1->id], array_column($res->json('today_attendances'), 'id'));
+    }
+
+    public function test_dashboard_api_includes_attendances_without_weight()
+    {
+        $user = User::factory()->create(['role_type' => 'user']);
+        $today = Carbon::today()->toDateString();
+
+        Attendance::create(['user_id' => $user->id, 'date' => $today, 'weight' => '86.9', 'type' => 2]);
+        Attendance::create(['user_id' => $user->id, 'date' => $today, 'weight' => null, 'type' => 2]);
+        Attendance::create(['user_id' => $user->id, 'date' => $today, 'weight' => '', 'type' => 2]);
+
+        $res = $this->actingAs($user, 'sanctum')->postJson('/api/dashboard', [
+            'year'  => date('Y'),
+            'month' => date('m'),
+            'days'  => 30,
+        ]);
+
+        $res->assertStatus(200)->assertJson(['_status' => true]);
+        $this->assertCount(3, $res->json('_data'));
+        $this->assertEquals('86.9', $res->json('_data.0.weight'));
+        $this->assertNull($res->json('_data.1.weight'));
+        $this->assertEquals('', $res->json('_data.2.weight'));
     }
 
     public function test_dashboard_weight_returns_accurate_weekly_visits_and_remaining_days_in_week()
