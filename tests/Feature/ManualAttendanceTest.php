@@ -127,7 +127,7 @@ class ManualAttendanceTest extends TestCase
         );
     }
 
-    public function test_mark_manual_attendance_returns_warning_when_date_already_marked(): void
+    public function test_mark_manual_attendance_allows_duplicate_on_same_date(): void
     {
         [$coach, $member] = $this->createFranchiseAndMember(14);
 
@@ -136,6 +136,15 @@ class ManualAttendanceTest extends TestCase
             'user_id'      => $member->id,
             'date'         => '2027-01-01',
             'type'         => 2,
+        ]);
+
+        AttendanceLogs::create([
+            'user_id'    => $member->id,
+            'date'       => '2027-01-01',
+            'remark'     => 'Attendance',
+            'days'       => 1,
+            'total_days' => 13,
+            'created_by' => $coach->id,
         ]);
 
         $response = $this->actingAs($coach)
@@ -147,14 +156,17 @@ class ManualAttendanceTest extends TestCase
 
         $response->assertRedirect();
         $notification = session('notification');
-        $this->assertFalse($notification['_status']);
-        $this->assertEquals('warning', $notification['_type']);
-        $this->assertStringContainsString('already marked', $notification['_message']);
-        $this->assertStringContainsString('01 Jan 2027', $notification['_message']);
-        $this->assertEquals(14, $member->fresh()->days);
+        $this->assertTrue($notification['_status']);
+        $this->assertEquals('success', $notification['_type']);
+        $this->assertStringContainsString('1 day(s) attendance marked successfully.', $notification['_message']);
+        $this->assertEquals(
+            2,
+            Attendance::where('user_id', $member->id)->where('type', 2)->whereDate('date', '2027-01-01')->count()
+        );
+        $this->assertEquals(12, $member->fresh()->days);
     }
 
-    public function test_mark_multiple_days_marks_new_and_reports_skipped_duplicate(): void
+    public function test_mark_multiple_days_marks_all_including_existing_date(): void
     {
         [$coach, $member] = $this->createFranchiseAndMember(14);
 
@@ -184,11 +196,15 @@ class ManualAttendanceTest extends TestCase
         $response->assertRedirect();
         $notification = session('notification');
         $this->assertTrue($notification['_status']);
-        $this->assertStringContainsString('1 day(s) attendance marked successfully.', $notification['_message']);
-        $this->assertStringContainsString('1 already marked date(s) skipped: 01 Jan 2027', $notification['_message']);
+        $this->assertStringContainsString('2 day(s) attendance marked successfully.', $notification['_message']);
+        $this->assertEquals(
+            2,
+            Attendance::where('user_id', $member->id)->where('type', 2)->whereDate('date', '2027-01-01')->count()
+        );
         $this->assertTrue(
             Attendance::where('user_id', $member->id)->where('type', 2)->whereDate('date', '2027-01-02')->exists()
         );
+        $this->assertEquals(11, $member->fresh()->days);
     }
 
     public function test_add_today_weight_parses_dmy_date_and_syncs_current_weight(): void

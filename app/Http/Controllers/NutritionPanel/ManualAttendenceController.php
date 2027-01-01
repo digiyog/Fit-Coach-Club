@@ -237,25 +237,9 @@ class ManualAttendenceController extends Controller
         try {
             $markedCount = 0;
             $markedDates = [];
-            $skippedDates = [];
 
             for ($i = 0; $i < $daysToMark; $i++) {
                 $date = $startDate->copy()->addDays($i)->format('Y-m-d');
-
-                $existingAttendance = Attendance::where('user_id', $user->id)
-                    ->where('type', 2)
-                    ->whereDate('date', $date)
-                    ->whereNull('deleted_at')
-                    ->first();
-
-                if ($existingAttendance) {
-                    if ($weight !== null && $weight > 0) {
-                        $existingAttendance->weight = $weight;
-                        $existingAttendance->save();
-                    }
-                    $skippedDates[] = Carbon::parse($date)->format('d M Y');
-                    continue;
-                }
 
                 $attData = [
                     'franchise_id' => $authUser ? $authUser->id : ($user->created_by ?? 0),
@@ -272,17 +256,6 @@ class ManualAttendenceController extends Controller
                 Attendance::create($attData);
                 $markedDates[] = $date;
                 $markedCount++;
-            }
-
-            if ($markedCount === 0 && !empty($skippedDates)) {
-                DB::rollBack();
-
-                $notification = [
-                    '_status' => false,
-                    '_message' => 'Attendance is already marked for: ' . implode(', ', $skippedDates) . '. Please select a different date.',
-                    '_type' => 'warning',
-                ];
-                return redirect()->back()->with(['notification' => $notification]);
             }
 
             // Decrement user pending days by marked count
@@ -315,14 +288,9 @@ class ManualAttendenceController extends Controller
 
             DB::commit();
 
-            $message = $markedCount . ' day(s) attendance marked successfully.';
-            if (!empty($skippedDates)) {
-                $message .= ' (' . count($skippedDates) . ' already marked date(s) skipped: ' . implode(', ', $skippedDates) . ')';
-            }
-
             $notification = [
                 '_status' => true,
-                '_message' => $message,
+                '_message' => $markedCount . ' day(s) attendance marked successfully.',
                 '_type' => 'success',
             ];
             return redirect()->back()->with(['notification' => $notification]);
