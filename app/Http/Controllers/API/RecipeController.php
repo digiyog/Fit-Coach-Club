@@ -34,18 +34,20 @@ class RecipeController extends Controller
     public function index(Request $request)
     {
         $userInfo = Auth::user();
+        $page = max(1, (int) $request->input('page', 1));
 
         $recipes = CustomDish::select('id', 'dish_type_id', 'name', 'image')
-        ->with('dish_type', function($qry) use($search, $filter, $sort){
-            $qry->select('id', 'name');
-        })
-        ->where('created_by', $userInfo->created_by)
-        ->where('status',1)
-        ->orderBy('order', 'ASC')
-        ->orderBy('id','DESC')->paginate(10);
+            ->with(['dish_type' => function ($qry) {
+                $qry->select('id', 'name');
+            }])
+            ->where('created_by', $userInfo->created_by)
+            ->where('status', 1)
+            ->orderBy('order', 'ASC')
+            ->orderBy('id', 'DESC')
+            ->paginate(10, ['*'], 'page', $page);
 
         // Set response
-        if(!empty($recipes[0])) {
+        if ($recipes->isNotEmpty()) {
             $response = [
                 '_status'  => true,
                 '_message' => __('messages.record_found', ['record' => 'recipe']),
@@ -70,14 +72,22 @@ class RecipeController extends Controller
      */
     public function details(Request $request)
     {
-        $userInfo = Auth::user();
+        $recipeId = $request->input('recipe_id');
 
-        $recipe = CustomDish::where('status',1)
-        ->with('dish_type', function($qry) use($search, $filter, $sort){
-            $qry->select('id', 'name');
-        })
-        ->where('id',$request['recipe_id'])
-        ->first(); 
+        if (empty($recipeId)) {
+            return response()->json([
+                '_status'  => false,
+                '_message' => __('messages.record_not_found', ['record' => 'recipe details']),
+                '_data'    => null
+            ], 200);
+        }
+
+        $recipe = CustomDish::where('status', 1)
+            ->with(['dish_type' => function ($qry) {
+                $qry->select('id', 'name');
+            }])
+            ->where('id', $recipeId)
+            ->first();
 
         // Set response
         if (!empty($recipe)) {

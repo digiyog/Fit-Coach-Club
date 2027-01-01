@@ -102,36 +102,103 @@ class UserController extends Controller
             $bucket_base_url = env('AWS_CloudFront_URL') ? rtrim(env('AWS_CloudFront_URL'), '/') . '/' : '';
             $image_base_url = $bucket_base_url ?: (rtrim(config('app.url'), '/') . '/');
             $qrCode = ($franchiseInfo && !empty($franchiseInfo['qr_code']))
-                ? $bucket_base_url . config('constants.users.image_path') . '/' . $franchiseInfo['qr_code']
+                ? $bucket_base_url . ltrim(config('constants.users.image_path'), '/') . ltrim($franchiseInfo['qr_code'], '/')
                 : '';
 
             $coachPhoto = null;
             $coachPhone = null;
 
-            if (!empty($userProfile->coach_name) && Schema::hasTable('coaches')) {
-                $profileFranchiseId = ($userProfile->id === $user->id)
+            if (!empty($userProfile->coach_name)) {
+                $coachNameTrimmed = trim($userProfile->coach_name);
+                $coachNameNormalized = strtolower($coachNameTrimmed);
+                $profileFranchiseId = ((int) $userProfile->id === (int) $user->id)
                     ? $user->created_by
                     : User::where('id', $userProfile->id)->value('created_by');
+                $profileFranchise = ((int) $userProfile->id === (int) $user->id)
+                    ? $franchiseInfo
+                    : (!empty($profileFranchiseId) ? User::where('id', $profileFranchiseId)->first() : null);
 
                 $coach = null;
-                if (!empty($profileFranchiseId)) {
-                    $coach = Coach::where('franchise_id', $profileFranchiseId)
-                        ->where('name', $userProfile->coach_name)
-                        ->first();
-                }
-                if (!$coach) {
-                    $coach = Coach::where('name', $userProfile->coach_name)->first();
+                if (Schema::hasTable('coaches')) {
+                    if (!empty($profileFranchiseId)) {
+                        // 1. Exact (case/space-insensitive) match in member's franchise, preferring populated rows
+                        $coach = Coach::where('franchise_id', $profileFranchiseId)
+                            ->whereRaw('LOWER(TRIM(name)) = ?', [$coachNameNormalized])
+                            ->orderByRaw("CASE WHEN (profile_image IS NOT NULL AND profile_image != '') OR (mobile_number IS NOT NULL AND mobile_number != '') THEN 0 ELSE 1 END")
+                            ->orderByDesc('id')
+                            ->first();
+
+                        // 2. Partial match inside same franchise (e.g. "Daksha" -> "Daksha Sankhla") if exact missing or empty
+                        if (!$coach || (empty($coach->profile_image) && empty($coach->mobile_number))) {
+                            $partialCoach = Coach::where('franchise_id', $profileFranchiseId)
+                                ->whereRaw('LOWER(name) LIKE ?', ['%' . $coachNameNormalized . '%'])
+                                ->where(function ($query) {
+                                    $query->where(function ($q) {
+                                        $q->whereNotNull('profile_image')->where('profile_image', '!=', '');
+                                    })->orWhere(function ($q) {
+                                        $q->whereNotNull('mobile_number')->where('mobile_number', '!=', '');
+                                    });
+                                })
+                                ->orderByDesc('id')
+                                ->first();
+
+                            if ($partialCoach) {
+                                $coach = $partialCoach;
+                            }
+                        }
+                    }
+
+                    // 3. Fallback across franchises for exact match with data
+                    if (!$coach || (empty($coach->profile_image) && empty($coach->mobile_number))) {
+                        $fallbackCoach = Coach::whereRaw('LOWER(TRIM(name)) = ?', [$coachNameNormalized])
+                            ->where(function ($query) {
+                                $query->where(function ($q) {
+                                    $q->whereNotNull('profile_image')->where('profile_image', '!=', '');
+                                })->orWhere(function ($q) {
+                                    $q->whereNotNull('mobile_number')->where('mobile_number', '!=', '');
+                                });
+                            })
+                            ->orderByDesc('id')
+                            ->first();
+
+                        if ($fallbackCoach) {
+                            $coach = $fallbackCoach;
+                        } elseif (!$coach) {
+                            $coach = Coach::whereRaw('LOWER(TRIM(name)) = ?', [$coachNameNormalized])
+                                ->orderByDesc('id')
+                                ->first();
+                        }
+                    }
                 }
 
+                $buildUserImageUrl = function ($rawImage) use ($image_base_url) {
+                    $rawImage = trim((string) $rawImage);
+                    if ($rawImage === '') {
+                        return null;
+                    }
+                    if (preg_match('/^https?:\/\//i', $rawImage)) {
+                        return $rawImage;
+                    }
+                    return $image_base_url
+                        . ltrim(config('constants.users.image_path'), '/')
+                        . ltrim(str_replace(' ', '%20', $rawImage), '/');
+                };
+
                 if ($coach) {
-                    $coachPhone = !empty($coach->mobile_number) ? $coach->mobile_number : null;
-                    if (!empty($coach->profile_image)) {
-                        if (preg_match('/^https?:\/\//i', $coach->profile_image)) {
-                            $coachPhoto = $coach->profile_image;
-                        } else {
-                            $coachPhoto = $image_base_url
-                                . ltrim(config('constants.users.image_path'), '/')
-                                . ltrim(str_replace(' ', '%20', $coach->profile_image), '/');
+                    $coachPhone = !empty($coach->mobile_number) ? trim($coach->mobile_number) : null;
+                    $coachPhoto = $buildUserImageUrl($coach->profile_image ?? null);
+                }
+
+                // 4. Fallback to franchise owner (`users` table) ONLY when their name matches coach_name
+                //    (e.g. coach_name = "Daksha" and franchise name = "Nutrihut By Daksha")
+                if ($profileFranchise && (empty($coachPhoto) || empty($coachPhone))) {
+                    $franchiseNameNormalized = strtolower(trim((string) ($profileFranchise->name ?? '')));
+                    if ($franchiseNameNormalized !== '' && strpos($franchiseNameNormalized, $coachNameNormalized) !== false) {
+                        if (empty($coachPhone) && !empty($profileFranchise->mobile_number)) {
+                            $coachPhone = trim($profileFranchise->mobile_number);
+                        }
+                        if (empty($coachPhoto) && !empty($profileFranchise->profile_image)) {
+                            $coachPhoto = $buildUserImageUrl($profileFranchise->profile_image);
                         }
                     }
                 }
